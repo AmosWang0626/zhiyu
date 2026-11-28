@@ -43,7 +43,7 @@ npm install
 npm run dev
 ```
 
-默认访问 `http://localhost:5173`。
+默认访问 `http://localhost:8888`。
 
 生产构建与预览：
 

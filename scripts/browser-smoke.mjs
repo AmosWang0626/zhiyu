@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const baseUrl = 'http://127.0.0.1:5173';
+const baseUrl = 'http://127.0.0.1:8888';
 const outputDir = join(process.cwd(), 'artifacts');
 const chromePath = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const port = 9337;
