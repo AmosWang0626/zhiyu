@@ -78,6 +78,52 @@ export function stripMarkdown(value: string) {
     .trim();
 }
 
+export function hasContent(content?: string) {
+  return Boolean(content?.trim());
+}
+
+export function isContentHeading(line: string) {
+  return /^[ \t]{0,3}##[ \t]+/.test(line);
+}
+
+export function getContentHeadings(content = '') {
+  const headings: { title: string; lineIndex: number }[] = [];
+  let fenced = false;
+  content.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/).forEach((line, lineIndex) => {
+    if (/^\s*```/.test(line)) {
+      fenced = !fenced;
+      return;
+    }
+    if (!fenced && isContentHeading(line)) headings.push({ title: line.replace(/^[ \t]{0,3}##[ \t]+/, '').trim(), lineIndex });
+  });
+  return headings;
+}
+
+function headingLineIndexes(content: string) {
+  return getContentHeadings(content).map((heading) => heading.lineIndex);
+}
+
+export function renameContentHeading(content: string, index: number, title: string) {
+  const lines = content.replace(/\r\n?/g, '\n').split('\n');
+  const lineIndex = headingLineIndexes(content)[index];
+  if (lineIndex === undefined) return content;
+  lines[lineIndex] = `## ${title.trim()}`;
+  return lines.join('\n');
+}
+
+export function addContentHeading(content: string, title: string) {
+  const normalized = content.replace(/\r\n?/g, '\n').trimEnd();
+  return `${normalized}${normalized ? '\n\n' : ''}## ${title.trim()}\n`;
+}
+
+export function removeContentHeading(content: string, index: number) {
+  const lines = content.replace(/\r\n?/g, '\n').split('\n');
+  const lineIndex = headingLineIndexes(content)[index];
+  if (lineIndex === undefined) return content;
+  lines.splice(lineIndex, 1);
+  return lines.join('\n');
+}
+
 export function downloadJson(filename: string, value: unknown) {
   const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' });
   downloadBlob(filename, blob);

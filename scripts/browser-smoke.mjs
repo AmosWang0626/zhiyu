@@ -200,6 +200,45 @@ try {
   await clickText('加入内容库', '.modal button');
   await waitFor(`[...document.querySelectorAll('.library-title')].some((node) => node.title === '资治通鉴')`);
   await check('short book names render completely on covers', `[...document.querySelectorAll('.library-card')].some((card) => card.querySelector('.library-title')?.title === '资治通鉴' && card.querySelector('.cover-mark')?.textContent === '资治通鉴')`);
+
+  await evaluate(`document.querySelector('.library-title[title="资治通鉴"]').click()`);
+  await waitFor(`location.hash.includes('/reader/') && document.querySelector('.reading-document')`);
+  await check('a new book offers a clear body editor instead of an inactive hint', `!document.body.textContent.includes('你可以在信息栏中添加来源') && document.body.textContent.includes('这本书还没有正文') && [...document.querySelectorAll('.empty-state button')].some((node) => node.textContent.trim() === '导入或编辑正文')`);
+  await clickText('导入或编辑正文', '.empty-state button');
+  await waitFor(`document.querySelector('.content-editor')`);
+  await screenshot('reader-book-content-editor-empty-desktop.png');
+  await fill('textarea[aria-label="正文内容"]', '这是一份原创阅读笔记。\n\n## 第一个关键观点\n\n理解来自主动加工。\n\n## 如何实践\n\n选择一个小主题完成闭环。');
+  await clickText('保存正文', '.modal button');
+  await waitFor(`!document.querySelector('dialog[open]') && document.querySelectorAll('.document-content h2').length === 2`);
+  await clickText('目录', '.reader-side-tabs button');
+  await waitFor(`document.querySelector('.reader-side-content')?.textContent.includes('第一个关键观点')`);
+  await clickText('编辑目录', '.reader-side-content button');
+  await waitFor(`document.querySelector('.outline-editor')`);
+  await screenshot('reader-book-outline-editor-desktop.png');
+  await fill('input[aria-label="目录标题 1"]', '开篇导读');
+  await clickText('添加目录项', '.modal button');
+  await fill('input[aria-label="目录标题 3"]', '检查清单');
+  await clickText('保存目录', '.modal button');
+  await waitFor(`!document.querySelector('dialog[open]') && [...document.querySelectorAll('.document-content h2')].map((node) => node.textContent.trim()).join('|') === '开篇导读|如何实践|检查清单'`);
+  await clickText('信息', '.reader-side-tabs button');
+  await waitFor(`document.querySelector('.source-link') === null`);
+  await clickText('编辑来源', '.reader-side-content button');
+  await waitFor(`document.querySelector('input[placeholder^="例如：个人书架"]')`);
+  await fill('input[placeholder^="例如：个人书架"]', '中华书局');
+  await fill('input[placeholder="https://…"]', 'https://book.example.org/zizhitongjian');
+  await clickText('保存来源', '.modal button');
+  await navigate('library');
+  await waitForSaved();
+  await reload();
+  await evaluate(`document.querySelector('.library-title[title="资治通鉴"]').click()`);
+  await waitFor(`location.hash.includes('/reader/') && document.querySelector('.reading-document')`);
+  await waitFor(`[...document.querySelectorAll('.document-content h2')].some((node) => node.textContent.trim() === '开篇导读')`);
+  await check('book body and edited outline persist after reload', `[...document.querySelectorAll('.document-content h2')].map((node) => node.textContent.trim()).join('|') === '开篇导读|如何实践|检查清单'`);
+  await clickText('信息', '.reader-side-tabs button');
+  await check('book source and URL persist after reload', `[...document.querySelectorAll('.detail-list div')].some((node) => node.querySelector('dt')?.textContent === '来源' && node.querySelector('dd')?.textContent === '中华书局') && document.querySelector('.source-link')?.getAttribute('href') === 'https://book.example.org/zizhitongjian'`);
+  await screenshot('reader-book-content-editor-desktop.png');
+
+  await navigate('library');
   await screenshot('library-desktop.png');
 
   await navigate('tasks');

@@ -4,7 +4,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ContentType, DurationUnit, LearningItem, NoteColor } from './types';
-import { durationUnitMeta, initials, truncateText } from './utils';
+import { durationUnitMeta, initials, isContentHeading, truncateText } from './utils';
 
 export const contentMeta: Record<ContentType, { label: string; icon: LucideIcon }> = {
   article: { label: '文章', icon: FileText },
@@ -122,10 +122,30 @@ function InlineText({ text }: { text: string }) {
 }
 
 export function Markdown({ content }: { content: string }) {
-  return <div className="markdown">{content.split(/\n\n+/).map((block, index) => {
+  const blocks: string[] = [];
+  let current: string[] = [];
+  let fenced = false;
+  const flush = () => {
+    if (current.length) blocks.push(current.join('\n'));
+    current = [];
+  };
+  content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').forEach((line) => {
+    if (/^\s*```/.test(line)) {
+      fenced = !fenced;
+      current.push(line);
+    } else if (!fenced && (isContentHeading(line) || !line.trim())) {
+      flush();
+      if (isContentHeading(line)) blocks.push(line);
+    } else {
+      current.push(line);
+    }
+  });
+  flush();
+
+  return <div className="markdown">{blocks.map((block, index) => {
     const trimmed = block.trim();
     if (!trimmed) return null;
-    if (trimmed.startsWith('## ')) return <h2 key={index}><InlineText text={trimmed.slice(3)} /></h2>;
+    if (isContentHeading(trimmed)) return <h2 key={index}><InlineText text={trimmed.replace(/^[ \t]{0,3}##[ \t]+/, '')} /></h2>;
     if (trimmed.startsWith('### ')) return <h3 key={index}><InlineText text={trimmed.slice(4)} /></h3>;
     if (trimmed.startsWith('> ')) return <blockquote key={index}><InlineText text={trimmed.slice(2)} /></blockquote>;
     const lines = trimmed.split('\n');

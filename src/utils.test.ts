@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { durationToMinutes, durationUnitFor, durationValue, formatDuration, truncateText } from './utils';
+import { addContentHeading, durationToMinutes, durationUnitFor, durationValue, formatDuration, getContentHeadings, hasContent, removeContentHeading, renameContentHeading, truncateText } from './utils';
 
 describe('duration units', () => {
   it('converts hours and days to canonical minutes', () => {
@@ -33,5 +33,25 @@ describe('title truncation', () => {
 
   it('counts Unicode characters instead of UTF-16 code units', () => {
     expect(truncateText('学习🚀阅读📚笔记本', 8)).toBe('学习🚀阅读📚笔记…');
+  });
+});
+
+describe('reader content headings', () => {
+  it('detects headings across line endings and ignores code fences', () => {
+    expect(getContentHeadings('正文\r\n## 第一章\r\n内容\r\n### 小节\r\n```\n## 代码标题\n```')).toEqual([
+      { title: '第一章', lineIndex: 1 },
+    ]);
+    expect(hasContent('   \n  ')).toBe(false);
+  });
+
+  it('renames and removes a heading without changing the section body', () => {
+    const content = '导入正文\n\n## 第一章\n\n第一段\n\n## 第二章\n\n第二段';
+    expect(renameContentHeading(content, 0, '开篇')).toBe('导入正文\n\n## 开篇\n\n第一段\n\n## 第二章\n\n第二段');
+    expect(removeContentHeading(content, 0)).toBe('导入正文\n\n\n第一段\n\n## 第二章\n\n第二段');
+  });
+
+  it('adds a heading to the end of an empty or existing document', () => {
+    expect(addContentHeading('', '第一章')).toBe('## 第一章\n');
+    expect(addContentHeading('已有正文', '第二章')).toBe('已有正文\n\n## 第二章\n');
   });
 });

@@ -45,6 +45,12 @@ npm run dev
 
 默认访问 `http://localhost:8888`。
 
+macOS 可以双击项目根目录的 `start-local.command`，脚本会按需安装依赖、启动开发服务并打开浏览器。保持终端窗口打开即可持续运行，按 `Ctrl+C` 或关闭窗口停止；该入口不会开机自启。如需更换端口：
+
+```bash
+PORT=9000 ./start-local.command
+```
+
 生产构建与预览：
 
 ```bash
