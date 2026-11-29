@@ -3,10 +3,10 @@ import {
   BookOpen, Check, FileText, GraduationCap, Headphones, Play, Search, X,
   type LucideIcon,
 } from 'lucide-react';
-import type { ContentType, DurationUnit, LearningItem, NoteColor } from './types';
+import type { ArticleStatus, DurationUnit, LearningSource, NoteColor, SourceType } from './types';
 import { durationUnitMeta, initials, isContentHeading, truncateText } from './utils';
 
-export const contentMeta: Record<ContentType, { label: string; icon: LucideIcon }> = {
+export const contentMeta: Record<SourceType, { label: string; icon: LucideIcon }> = {
   article: { label: '文章', icon: FileText },
   book: { label: '书籍', icon: BookOpen },
   video: { label: '视频', icon: Play },
@@ -54,7 +54,7 @@ export function ProgressBar({ value, label }: { value: number; label?: string })
   return <div className="progress-track" role="progressbar" aria-label={label ?? '学习进度'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}><span style={{ width: `${Math.min(100, Math.max(0, value))}%` }} /></div>;
 }
 
-export function ContentCover({ item, small = false }: { item: LearningItem; small?: boolean }) {
+export function ContentCover({ item, small = false }: { item: LearningSource; small?: boolean }) {
   const meta = contentMeta[item.type];
   const Icon = meta.icon;
   return <div className={`content-cover cover-${item.cover} ${small ? 'small' : ''}`} style={{ '--cover-accent': item.accent } as CSSProperties} aria-hidden="true">
@@ -64,7 +64,7 @@ export function ContentCover({ item, small = false }: { item: LearningItem; smal
   </div>;
 }
 
-export function TypeBadge({ type }: { type: ContentType }) {
+export function TypeBadge({ type }: { type: SourceType }) {
   const meta = contentMeta[type];
   const Icon = meta.icon;
   return <span className="type-badge"><Icon size={13} />{meta.label}</span>;
@@ -106,6 +106,14 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 export function NoteSwatch({ color }: { color: NoteColor }) {
   return <span className={`note-swatch note-${color}`} aria-hidden="true" />;
 }
+
+export const articleStatusMeta: Record<ArticleStatus, { label: string; tone: string }> = {
+  draft: { label: '草稿', tone: 'neutral' },
+  editing: { label: '写作中', tone: 'blue' },
+  ready: { label: '待校对', tone: 'amber' },
+  published: { label: '已发布', tone: 'green' },
+  archived: { label: '已归档', tone: 'neutral' },
+};
 
 function InlineText({ text }: { text: string }) {
   const parts = text.split(/(\*\*.*?\*\*|`.*?`|\[[^\]]+\]\([^)]+\))/g);

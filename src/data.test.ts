@@ -12,31 +12,42 @@ const settings: Settings = {
 };
 
 describe('seed learning state', () => {
-  it('includes representative learning and independent project data', () => {
+  it('includesRepresentativeLearningAndProjectData', () => {
     const state = createSeedState();
 
-    expect(state.items.length).toBeGreaterThanOrEqual(10);
+    expect(state.sources.length).toBeGreaterThanOrEqual(10);
     expect(state.notes.length).toBeGreaterThanOrEqual(6);
+    expect(state.articles.length).toBeGreaterThanOrEqual(3);
     expect(state.reviewCards.length).toBeGreaterThanOrEqual(8);
+    expect(state.dailyPlans).toContainEqual(expect.objectContaining({ intention: expect.any(String), targetMinutes: expect.any(Number) }));
     expect(state.projects.map((project) => project.status)).toEqual(expect.arrayContaining(['active', 'planned', 'paused', 'completed', 'archived']));
     expect(state.projects.every((project) => project.tasks.length > 0 && project.notes.length > 0)).toBe(true);
-    expect(state.projects.flatMap((project) => project.tasks).every((task) => !('itemId' in task))).toBe(true);
-    expect(state.projects.flatMap((project) => project.notes).every((note) => !('itemId' in note))).toBe(true);
+  });
+
+  it('linksArticlesToSourcesAndNotes', () => {
+    const state = createSeedState();
+    const sourceIds = new Set(state.sources.map((source) => source.id));
+    const noteIds = new Set(state.notes.map((note) => note.id));
+
+    expect(state.articles.every((article) => article.sourceIds.every((id) => sourceIds.has(id)))).toBe(true);
+    expect(state.articles.every((article) => article.noteIds.every((id) => noteIds.has(id)))).toBe(true);
   });
 });
 
 describe('empty learning state', () => {
-  it('clears all learning collections while preserving preferences', () => {
+  it('clearsAllLearningCollections', () => {
     const state = createEmptyLearningState(settings);
 
     expect(state).toEqual({
-      version: 1,
+      version: 2,
       projects: [],
-      items: [],
+      sources: [],
       notes: [],
+      articles: [],
       tasks: [],
       reviewCards: [],
       sessions: [],
+      dailyPlans: [],
       settings,
     });
     expect(state.settings).not.toBe(settings);

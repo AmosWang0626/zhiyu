@@ -1,19 +1,24 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Database } from 'sql.js';
-import { exportDatabaseBytes, getLearningDatabase, persistDatabase, removeLegacyLearningData } from './database';
+import { exportDatabaseBytes, getLearningDatabase, persistDatabase } from './database';
 import { createEmptyLearningState, createSeedState } from './data';
 import { scheduleCard, type ReviewRating } from './scheduler';
 import { writeState } from './sqlite-state';
-import type { LearningItem, LearningState, Note, Project, ProjectNote, ProjectTask, ReviewCard, Settings, StudySession, Task } from './types';
+import type {
+  Article, DailyPlan, LearningSource, LearningState, Note, Project, ProjectNote,
+  ProjectTask, ReviewCard, Settings, StudySession, Task,
+} from './types';
 import { stripMarkdown, toLocalDate, uid } from './utils';
 
 export { normalizeLearningState } from './validation';
 
-type NewItem = Omit<LearningItem, 'id' | 'addedAt' | 'favorite' | 'progress' | 'status'> & Partial<Pick<LearningItem, 'id' | 'addedAt' | 'favorite' | 'progress' | 'status'>>;
+type NewSource = Omit<LearningSource, 'id' | 'addedAt' | 'favorite' | 'progress' | 'status' | 'readingMode'> & Partial<Pick<LearningSource, 'id' | 'addedAt' | 'favorite' | 'progress' | 'status' | 'readingMode'>>;
 type NewNote = Omit<Note, 'id' | 'createdAt' | 'updatedAt'>;
+type NewArticle = Omit<Article, 'id' | 'createdAt' | 'updatedAt' | 'publishedAt'> & Partial<Pick<Article, 'id' | 'createdAt' | 'updatedAt' | 'publishedAt'>>;
 type NewTask = Omit<Task, 'id' | 'completed'>;
-type NewCard = Omit<ReviewCard, 'id' | 'due' | 'interval' | 'ease' | 'repetitions' | 'lapses'>;
+type NewCard = Omit<ReviewCard, 'id' | 'due' | 'interval' | 'ease' | 'repetitions' | 'lapses' | 'lastReviewed'>;
 type NewSession = Omit<StudySession, 'id' | 'date'> & Partial<Pick<StudySession, 'id' | 'date'>>;
+type NewDailyPlan = Omit<DailyPlan, 'createdAt' | 'updatedAt'>;
 type NewProject = Omit<Project, 'id' | 'createdAt' | 'updatedAt' | 'tasks' | 'notes'>;
 type NewProjectTask = Omit<ProjectTask, 'id' | 'completed' | 'completedAt'>;
 type NewProjectNote = Omit<ProjectNote, 'id' | 'createdAt' | 'updatedAt'>;
@@ -34,20 +39,24 @@ interface LearningContextValue {
   addProjectNote: (projectId: string, note: NewProjectNote) => void;
   updateProjectNote: (projectId: string, noteId: string, patch: Partial<Omit<ProjectNote, 'id'>>) => void;
   deleteProjectNote: (projectId: string, noteId: string) => void;
-  addItem: (item: NewItem) => string;
-  updateItem: (id: string, patch: Partial<LearningItem>) => void;
-  deleteItem: (id: string) => void;
+  addSource: (source: NewSource) => string;
+  updateSource: (id: string, patch: Partial<LearningSource>) => void;
+  deleteSource: (id: string) => void;
   addNote: (note: NewNote) => string;
   updateNote: (id: string, patch: Partial<Note>) => void;
   deleteNote: (id: string) => void;
   setNoteReview: (id: string, review: boolean) => void;
-  addTask: (task: NewTask) => string;
+  addArticle: (article: NewArticle) => string;
+  updateArticle: (id: string, patch: Partial<Article>) => void;
+  deleteArticle: (id: string) => void;
+  addTask: (task: NewTask) => void;
   updateTask: (id: string, patch: Partial<Task>) => void;
   toggleTask: (id: string) => void;
   deleteTask: (id: string) => void;
   addReviewCard: (card: NewCard) => void;
   reviewCard: (id: string, rating: ReviewRating) => void;
   addSession: (session: NewSession) => void;
+  updateDailyPlan: (plan: NewDailyPlan) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   replaceState: (next: LearningState) => void;
   resetState: () => void;
@@ -63,6 +72,21 @@ function changeProject(state: LearningState, projectId: string, change: (project
     projects: state.projects.map((project) => project.id === projectId
       ? { ...change(project), updatedAt: new Date().toISOString() }
       : project),
+  };
+}
+
+function reviewCardForNote(note: Note): ReviewCard {
+  return {
+    id: uid('card'),
+    sourceId: note.sourceId,
+    noteId: note.id,
+    question: `用自己的话解释：${note.title}`,
+    answer: stripMarkdown(note.body).slice(0, 600),
+    due: toLocalDate(),
+    interval: 1,
+    ease: 2.5,
+    repetitions: 0,
+    lapses: 0,
   };
 }
 
@@ -190,67 +214,68 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         ...project,
         notes: project.notes.filter((note) => note.id !== noteId),
       })) : current),
-      addItem: (item) => {
-        const id = uid('item');
-        setState((current) => current ? ({
+      addSource: (source) => {
+        const id = uid('source');
+        setState((current) => current ? {
           ...current,
-          items: [{
-            ...item,
+          sources: [{
+            ...source,
             id,
-            cover: item.cover ?? 'article',
-            accent: item.accent ?? '#4057d6',
-            totalMinutes: item.totalMinutes ?? 20,
-            source: item.source ?? '手动添加',
-            addedAt: item.addedAt ?? new Date().toISOString(),
-            favorite: item.favorite ?? false,
-            progress: item.progress ?? 0,
-            status: item.status ?? 'inbox',
-          }, ...current.items],
-        }) : current);
+            readingMode: source.readingMode ?? 'external',
+            cover: source.cover ?? 'article',
+            accent: source.accent ?? '#4057d6',
+            totalMinutes: source.totalMinutes ?? 20,
+            source: source.source ?? '手动添加',
+            addedAt: source.addedAt ?? new Date().toISOString(),
+            favorite: source.favorite ?? false,
+            progress: source.progress ?? 0,
+            status: source.status ?? 'inbox',
+          }, ...current.sources],
+        } : current);
         return id;
       },
-      updateItem: (id, patch) => setState((current) => current ? ({
+      updateSource: (id, patch) => setState((current) => current ? {
         ...current,
-        items: current.items.map((item) => item.id === id ? { ...item, ...patch } : item),
-      }) : current),
-      deleteItem: (id) => setState((current) => current ? ({
-        ...current,
-        items: current.items.filter((item) => item.id !== id),
-        notes: current.notes.filter((note) => note.itemId !== id),
-        tasks: current.tasks.filter((task) => task.itemId !== id),
-        reviewCards: current.reviewCards.filter((card) => !current.notes.some((note) => note.id === card.noteId && note.itemId === id)),
-      }) : current),
+        sources: current.sources.map((source) => source.id === id ? { ...source, ...patch } : source),
+      } : current),
+      deleteSource: (id) => setState((current) => {
+        if (!current) return current;
+        const noteIds = new Set(current.notes.filter((note) => note.sourceId === id).map((note) => note.id));
+        return {
+          ...current,
+          sources: current.sources.filter((source) => source.id !== id),
+          notes: current.notes.filter((note) => note.sourceId !== id),
+          articles: current.articles.map((article) => ({ ...article, sourceIds: article.sourceIds.filter((sourceId) => sourceId !== id) })),
+          tasks: current.tasks.map((task) => ({ ...task, sourceId: task.sourceId === id ? undefined : task.sourceId })),
+          reviewCards: current.reviewCards.filter((card) => card.sourceId !== id && !(card.noteId && noteIds.has(card.noteId))),
+          sessions: current.sessions.map((session) => ({ ...session, sourceId: session.sourceId === id ? undefined : session.sourceId })),
+        };
+      }),
       addNote: (note) => {
         const id = uid('note');
-        setState((current) => current ? ({
+        const now = new Date().toISOString();
+        setState((current) => current ? {
           ...current,
-          notes: [{ ...note, id, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, ...current.notes],
-          ...(note.review ? {
-            reviewCards: [{
-              id: uid('card'),
-              noteId: id,
-              question: `用自己的话解释：${note.title}`,
-              answer: stripMarkdown(note.body).slice(0, 600),
-              due: toLocalDate(),
-              interval: 1,
-              ease: 2.5,
-              repetitions: 0,
-              lapses: 0,
-            }, ...current.reviewCards],
-          } : {}),
-        }) : current);
+          notes: [{ ...note, id, createdAt: now, updatedAt: now }, ...current.notes],
+          ...(note.review ? { reviewCards: [reviewCardForNote({ ...note, id, createdAt: now, updatedAt: now }), ...current.reviewCards] } : {}),
+        } : current);
         return id;
       },
-      updateNote: (id, patch) => setState((current) => current ? ({
+      updateNote: (id, patch) => setState((current) => current ? {
         ...current,
         notes: current.notes.map((note) => note.id === id ? { ...note, ...patch, updatedAt: new Date().toISOString() } : note),
-        reviewCards: current.reviewCards.map((card) => card.noteId === id && patch.body ? { ...card, answer: stripMarkdown(patch.body).slice(0, 600) } : card),
-      }) : current),
-      deleteNote: (id) => setState((current) => current ? ({
+        reviewCards: current.reviewCards.map((card) => card.noteId === id ? {
+          ...card,
+          sourceId: patch.sourceId ?? card.sourceId,
+          answer: patch.body ? stripMarkdown(patch.body).slice(0, 600) : card.answer,
+        } : card),
+      } : current),
+      deleteNote: (id) => setState((current) => current ? {
         ...current,
         notes: current.notes.filter((note) => note.id !== id),
+        articles: current.articles.map((article) => ({ ...article, noteIds: article.noteIds.filter((noteId) => noteId !== id) })),
         reviewCards: current.reviewCards.filter((card) => card.noteId !== id),
-      }) : current),
+      } : current),
       setNoteReview: (id, review) => setState((current) => {
         if (!current) return current;
         const note = current.notes.find((entry) => entry.id === id);
@@ -260,38 +285,71 @@ export function LearningProvider({ children }: { children: ReactNode }) {
           ...current,
           notes: current.notes.map((entry) => entry.id === id ? { ...entry, review } : entry),
           reviewCards: review && !exists
-            ? [{ id: uid('card'), noteId: id, question: `用自己的话解释：${note.title}`, answer: stripMarkdown(note.body).slice(0, 600), due: toLocalDate(), interval: 1, ease: 2.5, repetitions: 0, lapses: 0 }, ...current.reviewCards]
+            ? [reviewCardForNote(note), ...current.reviewCards]
             : !review ? current.reviewCards.filter((card) => card.noteId !== id) : current.reviewCards,
         };
       }),
-      addTask: (task) => {
-        const id = uid('task');
-        setState((current) => current ? { ...current, tasks: [{ ...task, id, completed: false }, ...current.tasks] } : current);
+      addArticle: (article) => {
+        const id = uid('article');
+        const now = new Date().toISOString();
+        setState((current) => current ? {
+          ...current,
+          articles: [{
+            ...article, id, createdAt: now, updatedAt: now,
+          }, ...current.articles],
+        } : current);
         return id;
       },
-      updateTask: (id, patch) => setState((current) => current ? ({
+      updateArticle: (id, patch) => setState((current) => current ? {
+        ...current,
+        articles: current.articles.map((article) => article.id === id ? {
+          ...article,
+          ...patch,
+          updatedAt: new Date().toISOString(),
+          publishedAt: patch.status === 'published' ? article.publishedAt ?? new Date().toISOString() : article.publishedAt,
+        } : article),
+      } : current),
+      deleteArticle: (id) => setState((current) => current ? {
+        ...current,
+        articles: current.articles.filter((article) => article.id !== id),
+        tasks: current.tasks.map((task) => ({ ...task, articleId: task.articleId === id ? undefined : task.articleId })),
+        sessions: current.sessions.filter((session) => session.articleId !== id),
+      } : current),
+      addTask: (task) => setState((current) => current ? { ...current, tasks: [{ ...task, id: uid('task'), completed: false }, ...current.tasks] } : current),
+      updateTask: (id, patch) => setState((current) => current ? {
         ...current,
         tasks: current.tasks.map((task) => task.id === id ? { ...task, ...patch } : task),
-      }) : current),
-      toggleTask: (id) => setState((current) => current ? ({
+      } : current),
+      toggleTask: (id) => setState((current) => current ? {
         ...current,
         tasks: current.tasks.map((task) => task.id === id ? { ...task, completed: !task.completed, completedAt: !task.completed ? new Date().toISOString() : undefined } : task),
-      }) : current),
+      } : current),
       deleteTask: (id) => setState((current) => current ? { ...current, tasks: current.tasks.filter((task) => task.id !== id) } : current),
-      addReviewCard: (card) => setState((current) => current ? ({
+      addReviewCard: (card) => setState((current) => current ? {
         ...current,
         reviewCards: [{ ...card, id: uid('card'), due: toLocalDate(), interval: 1, ease: 2.5, repetitions: 0, lapses: 0 }, ...current.reviewCards],
-      }) : current),
-      reviewCard: (id, rating) => setState((current) => current ? ({
+      } : current),
+      reviewCard: (id, rating) => setState((current) => current ? {
         ...current,
         reviewCards: current.reviewCards.map((card) => card.id === id ? scheduleCard(card, rating) : card),
-      }) : current),
-      addSession: (session) => setState((current) => current ? ({
+      } : current),
+      addSession: (session) => setState((current) => current ? {
         ...current,
         sessions: [{ date: toLocalDate(), ...session, id: session.id ?? uid('session') }, ...current.sessions],
-      }) : current),
+      } : current),
+      updateDailyPlan: (plan) => setState((current) => {
+        if (!current) return current;
+        const now = new Date().toISOString();
+        const exists = current.dailyPlans.some((entry) => entry.date === plan.date);
+        return {
+          ...current,
+          dailyPlans: exists
+            ? current.dailyPlans.map((entry) => entry.date === plan.date ? { ...entry, ...plan, updatedAt: now } : entry)
+            : [{ ...plan, createdAt: now, updatedAt: now }, ...current.dailyPlans],
+        };
+      }),
       updateSettings: (patch) => setState((current) => current ? { ...current, settings: { ...current.settings, ...patch } } : current),
-      replaceState: (next) => setState(next),
+      replaceState: setState,
       resetState: () => setState(createSeedState()),
       clearLearningData: () => {
         const current = stateRef.current;
@@ -304,7 +362,6 @@ export function LearningProvider({ children }: { children: ReactNode }) {
           if (!db) throw new Error('数据库尚未准备好');
           writeState(db, snapshot);
           await persistDatabase(db);
-          removeLegacyLearningData();
           persistedStateRef.current = snapshot;
           stateRef.current = snapshot;
           setState(snapshot);
@@ -326,7 +383,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
 
   if (!state || !value) {
     if (storageStatus === 'error') return <div className="database-state" role="alert"><strong>无法打开学习数据库</strong><p>{storageError}</p><button onClick={() => window.location.reload()}>重新加载</button></div>;
-    return <div className="database-state" role="status"><span className="database-loading" /><strong>正在打开 SQLite 学习数据库…</strong><p>首次启动会迁移当前浏览器中的旧数据。</p></div>;
+    return <div className="database-state" role="status"><span className="database-loading" /><strong>正在打开 SQLite 学习数据库…</strong><span>首次启动会创建一套新的学习数据结构。</span></div>;
   }
 
   return <LearningContext.Provider value={value}>

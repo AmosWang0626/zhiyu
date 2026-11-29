@@ -1,4 +1,4 @@
-import type { LearningState, LearningItem, Project } from './types';
+import type { Article, DailyPlan, LearningSource, LearningState, Project } from './types';
 import { dateOffset, toLocalDate } from './utils';
 
 const today = toLocalDate();
@@ -58,19 +58,21 @@ const videoTranscript = [
 
 export function createEmptyLearningState(settings: LearningState['settings']): LearningState {
   return {
-    version: 1,
+    version: 2,
     projects: [],
-    items: [],
+    sources: [],
     notes: [],
+    articles: [],
     tasks: [],
     reviewCards: [],
     sessions: [],
+    dailyPlans: [],
     settings: { ...settings },
   };
 }
 
 export function createSeedState(): LearningState {
-  const items: LearningItem[] = [
+  const sourceSeeds: Array<Omit<LearningSource, 'readingMode'>> = [
     {
       id: 'item-how-to-read',
       type: 'book',
@@ -267,6 +269,10 @@ export function createSeedState(): LearningState {
       transcript: videoTranscript,
     },
   ];
+  const sources: LearningSource[] = sourceSeeds.map((source) => ({
+    ...source,
+    readingMode: source.content ? 'local' : 'external',
+  }));
 
   const projects: Project[] = [
     {
@@ -402,17 +408,104 @@ export function createSeedState(): LearningState {
     },
   ];
 
+  const articles: Article[] = [
+    {
+      id: 'article-reading-output',
+      title: '阅读之后，如何让笔记真正变成文章',
+      body: `## 从摘录开始，但不要停在摘录
+
+阅读时留下的句子只是材料。真正属于自己的观点，通常出现在回答“这和我有什么关系”的时候。
+
+## 先找到一条主线
+
+写作前先选一个问题，再把相关笔记放在一起。笔记的顺序不是文章的顺序，它们只是可以帮助论证的证据。
+
+## 给每个观点补上例子
+
+一个抽象观点如果找不到具体场景，就说明理解还不够。举例同时也是检验来源是否真的支持结论的方法。
+
+## 留出修改的入口
+
+初稿不需要完整。先写出愿意继续修改的版本，再补充来源、调整结构、删除重复表达。`,
+      status: 'editing',
+      sourceIds: ['item-how-to-read', 'item-note-writing'],
+      noteIds: ['note-reading-layers', 'note-output'],
+      tags: ['阅读方法', '写作', '知识管理'],
+      createdAt: dateOffset(-3),
+      updatedAt: today,
+    },
+    {
+      id: 'article-active-recall',
+      title: '为什么“看懂了”仍然会忘记',
+      body: `## 熟悉感不是掌握
+
+反复阅读会让内容变得眼熟，但考试或工作中需要的是在没有提示的情况下提取。
+
+## 用问题制造提取
+
+合上资料，尝试回答一个具体问题，再对照原文检查。遗漏和错误不是失败，而是下一轮学习的导航。
+
+## 把困难留给间隔复习
+
+值得长期保留的概念可以改写成问答卡。每次回忆都会重新激活相关记忆，也让下一次复习更有针对性。`,
+      status: 'ready',
+      sourceIds: ['item-feynman', 'item-memory'],
+      noteIds: ['note-feynman', 'note-memory'],
+      tags: ['记忆', '主动学习'],
+      createdAt: dateOffset(-6),
+      updatedAt: dateOffset(-1),
+    },
+    {
+      id: 'article-knowledge-system',
+      title: '一个轻量知识系统的四个动作',
+      body: `## 收集
+
+先降低记录摩擦，保留来源和收藏原因。
+
+## 整理
+
+把资料分成正在学习、稍后处理和已经完成，不让收件箱无限增长。
+
+## 连接
+
+用标签说明主题，用笔记和文章说明观点之间的关系。
+
+## 回顾
+
+只把真正需要长期记住的内容放进复习队列。`,
+      status: 'published',
+      sourceIds: ['item-learning-systems'],
+      noteIds: ['note-inbox'],
+      tags: ['知识管理', '工作流'],
+      createdAt: dateOffset(-20),
+      updatedAt: dateOffset(-8),
+      publishedAt: dateOffset(-8),
+    },
+  ];
+
+  const dailyPlans: DailyPlan[] = [
+    {
+      date: today,
+      intention: '完成一章阅读，把关键观点整理成一篇可继续修改的文章初稿。',
+      targetMinutes: 90,
+      reflection: '先保留一个清晰的小目标，晚上用五分钟记录偏差和下一步。',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    },
+  ];
+
   return {
-    version: 1,
+    version: 2,
     projects,
-    items,
+    sources,
     notes: [
       {
         id: 'note-reading-layers',
-        itemId: 'item-how-to-read',
+        sourceId: 'item-how-to-read',
         title: '阅读速度应该服务于理解',
         body: '不同的信息需要不同的速度。\n\n- 事实与结论：快速确认\n- 关键论证：放慢并复述\n- 困难章节：允许停下来查证\n\n不要用页数衡量阅读成果，用“我能解释什么、能提出什么问题”来衡量。',
         quote: '把阅读速度当成可调节的工具，而不是固定目标。',
+        locator: { chapter: '第 4 章', page: '126-131' },
         tags: ['阅读方法', '主动学习'],
         createdAt: dateOffset(-3),
         updatedAt: dateOffset(-1),
@@ -422,7 +515,7 @@ export function createSeedState(): LearningState {
       },
       {
         id: 'note-feynman',
-        itemId: 'item-feynman',
+        sourceId: 'item-feynman',
         title: '费曼技巧的四个动作',
         body: '复述 → 找缺口 → 补材料 → 举例。\n\n真正的检验是：能否让没有背景的人听懂。讲解时出现的停顿和模糊表达，就是需要重新学习的地方。',
         tags: ['费曼技巧', '学习方法'],
@@ -456,10 +549,11 @@ export function createSeedState(): LearningState {
       },
       {
         id: 'note-output',
-        itemId: 'item-note-writing',
+        sourceId: 'item-note-writing',
         title: '让笔记最终服务于输出',
         body: '笔记的价值不只在于保存，而在于它能否被重新组合成一个观点、一篇文章或一个作品。\n\n写作前先找出三条相关笔记，用它们回答一个真实问题。连接比分类更能推动思考。',
         quote: '一条笔记只有在被重新使用时，才真正成为自己的知识。',
+        locator: { chapter: '永久笔记' },
         tags: ['卡片笔记', '写作', '知识管理'],
         createdAt: dateOffset(-4),
         updatedAt: today,
@@ -469,7 +563,7 @@ export function createSeedState(): LearningState {
       },
       {
         id: 'note-design-system',
-        itemId: 'item-react-design',
+        sourceId: 'item-react-design',
         title: '设计系统先从约束开始',
         body: '先统一颜色、间距、圆角和字体层级，再沉淀按钮、输入框与卡片等组件。\n\n组件 API 应该表达产品意图，而不是把所有样式都暴露给调用方。每个组件都要覆盖默认、悬停、聚焦、禁用和错误状态。',
         tags: ['设计系统', 'React', '前端开发'],
@@ -480,15 +574,17 @@ export function createSeedState(): LearningState {
         review: false,
       },
     ],
+    articles,
+    dailyPlans,
     tasks: [
-      { id: 'task-read', title: '阅读《如何阅读一本书》第 4 章', itemId: 'item-how-to-read', due: today, estimate: 35, priority: 'high', category: '阅读', completed: false },
-      { id: 'task-video', title: '完成费曼学习法视频并记三条笔记', itemId: 'item-feynman', due: today, estimate: 24, priority: 'medium', category: '练习', completed: false },
+      { id: 'task-read', title: '阅读《如何阅读一本书》第 4 章', sourceId: 'item-how-to-read', due: today, estimate: 35, priority: 'high', category: '阅读', completed: false },
+      { id: 'task-video', title: '完成费曼学习法视频并记三条笔记', sourceId: 'item-feynman', due: today, estimate: 24, priority: 'medium', category: '练习', completed: false },
       { id: 'task-review', title: '完成今日间隔复习', due: today, estimate: 10, priority: 'high', category: '复习', completed: false },
-      { id: 'task-output', title: '用三张卡片写一段学习总结', itemId: 'item-note-writing', due: today, estimate: 25, priority: 'medium', category: '写作', completed: false },
+      { id: 'task-output', title: '用三张卡片写一段学习总结', sourceId: 'item-note-writing', articleId: 'article-reading-output', due: today, estimate: 25, priority: 'medium', category: '写作', completed: false },
       { id: 'task-focus', title: '完成一次 25 分钟专注练习', due: today, estimate: 25, priority: 'high', category: '练习', completed: true, completedAt: today },
       { id: 'task-notes', title: '整理本周收藏的学习资料', due: dateOffset(1), estimate: 20, priority: 'low', category: '写作', completed: false },
-      { id: 'task-project', title: '实践：用 Grid 重做一个页面布局', itemId: 'item-css-grid', due: dateOffset(2), estimate: 45, priority: 'medium', category: '练习', completed: false },
-      { id: 'task-habits', title: '记录一个习惯触发点与行动', itemId: 'item-atomic-habits', due: dateOffset(3), estimate: 15, priority: 'low', category: '写作', completed: false },
+      { id: 'task-project', title: '实践：用 Grid 重做一个页面布局', sourceId: 'item-css-grid', due: dateOffset(2), estimate: 45, priority: 'medium', category: '练习', completed: false },
+      { id: 'task-habits', title: '记录一个习惯触发点与行动', sourceId: 'item-atomic-habits', due: dateOffset(3), estimate: 15, priority: 'low', category: '写作', completed: false },
       { id: 'task-done', title: '写下本周学习复盘', due: dateOffset(-1), estimate: 15, priority: 'medium', category: '写作', completed: true, completedAt: dateOffset(-1) },
     ],
     reviewCards: [
@@ -502,28 +598,29 @@ export function createSeedState(): LearningState {
       { id: 'card-8', question: '每周复盘最值得保留的三个问题是什么？', answer: '本周完成了什么；哪些事情没有按计划推进及原因；下周最重要的三个行动。', due: dateOffset(6), interval: 7, ease: 2.6, repetitions: 5, lapses: 0 },
     ],
     sessions: [
-      { id: 'session-0', date: today, minutes: 38, itemId: 'item-how-to-read', kind: '阅读' },
-      { id: 'session-1', date: dateOffset(-1), minutes: 52, itemId: 'item-learning-systems', kind: '阅读' },
+      { id: 'session-0', date: today, minutes: 38, sourceId: 'item-how-to-read', kind: '阅读' },
+      { id: 'session-writing', date: today, minutes: 22, articleId: 'article-reading-output', kind: '写作' },
+      { id: 'session-1', date: dateOffset(-1), minutes: 52, sourceId: 'item-learning-systems', kind: '阅读' },
       { id: 'session-2', date: dateOffset(-1), minutes: 12, kind: '复习' },
-      { id: 'session-3', date: dateOffset(-2), minutes: 24, itemId: 'item-feynman', kind: '视频' },
-      { id: 'session-4', date: dateOffset(-3), minutes: 45, itemId: 'item-how-to-read', kind: '阅读' },
-      { id: 'session-5', date: dateOffset(-4), minutes: 30, itemId: 'item-atomic-habits', kind: '阅读' },
+      { id: 'session-3', date: dateOffset(-2), minutes: 24, sourceId: 'item-feynman', kind: '视频' },
+      { id: 'session-4', date: dateOffset(-3), minutes: 45, sourceId: 'item-how-to-read', kind: '阅读' },
+      { id: 'session-5', date: dateOffset(-4), minutes: 30, sourceId: 'item-atomic-habits', kind: '阅读' },
       { id: 'session-6', date: dateOffset(-5), minutes: 18, kind: '复习' },
-      { id: 'session-7', date: dateOffset(-6), minutes: 56, itemId: 'item-deep-work', kind: '阅读' },
-      { id: 'session-8', date: dateOffset(-8), minutes: 42, itemId: 'item-note-writing', kind: '阅读' },
-      { id: 'session-9', date: dateOffset(-9), minutes: 25, itemId: 'item-feynman', kind: '视频' },
-      { id: 'session-10', date: dateOffset(-10), minutes: 32, itemId: 'item-storytelling', kind: '视频' },
-      { id: 'session-11', date: dateOffset(-11), minutes: 65, itemId: 'item-deep-work', kind: '阅读' },
+      { id: 'session-7', date: dateOffset(-6), minutes: 56, sourceId: 'item-deep-work', kind: '阅读' },
+      { id: 'session-8', date: dateOffset(-8), minutes: 42, sourceId: 'item-note-writing', kind: '阅读' },
+      { id: 'session-9', date: dateOffset(-9), minutes: 25, sourceId: 'item-feynman', kind: '视频' },
+      { id: 'session-10', date: dateOffset(-10), minutes: 32, sourceId: 'item-storytelling', kind: '视频' },
+      { id: 'session-11', date: dateOffset(-11), minutes: 65, sourceId: 'item-deep-work', kind: '阅读' },
       { id: 'session-12', date: dateOffset(-13), minutes: 20, kind: '复习' },
-      { id: 'session-13', date: dateOffset(-15), minutes: 48, itemId: 'item-how-to-read', kind: '阅读' },
-      { id: 'session-14', date: dateOffset(-16), minutes: 36, itemId: 'item-learning-systems', kind: '阅读' },
-      { id: 'session-15', date: dateOffset(-17), minutes: 22, itemId: 'item-storytelling', kind: '视频' },
-      { id: 'session-16', date: dateOffset(-19), minutes: 54, itemId: 'item-note-writing', kind: '阅读' },
-      { id: 'session-17', date: dateOffset(-20), minutes: 40, itemId: 'item-deep-work', kind: '阅读' },
+      { id: 'session-13', date: dateOffset(-15), minutes: 48, sourceId: 'item-how-to-read', kind: '阅读' },
+      { id: 'session-14', date: dateOffset(-16), minutes: 36, sourceId: 'item-learning-systems', kind: '阅读' },
+      { id: 'session-15', date: dateOffset(-17), minutes: 22, sourceId: 'item-storytelling', kind: '视频' },
+      { id: 'session-16', date: dateOffset(-19), minutes: 54, sourceId: 'item-note-writing', kind: '阅读' },
+      { id: 'session-17', date: dateOffset(-20), minutes: 40, sourceId: 'item-deep-work', kind: '阅读' },
       { id: 'session-18', date: dateOffset(-22), minutes: 16, kind: '复习' },
-      { id: 'session-19', date: dateOffset(-24), minutes: 44, itemId: 'item-how-to-read', kind: '阅读' },
-      { id: 'session-20', date: dateOffset(-26), minutes: 28, itemId: 'item-feynman', kind: '视频' },
-      { id: 'session-21', date: dateOffset(-28), minutes: 60, itemId: 'item-atomic-habits', kind: '阅读' },
+      { id: 'session-19', date: dateOffset(-24), minutes: 44, sourceId: 'item-how-to-read', kind: '阅读' },
+      { id: 'session-20', date: dateOffset(-26), minutes: 28, sourceId: 'item-feynman', kind: '视频' },
+      { id: 'session-21', date: dateOffset(-28), minutes: 60, sourceId: 'item-atomic-habits', kind: '阅读' },
     ],
     settings: {
       name: 'Dorian',

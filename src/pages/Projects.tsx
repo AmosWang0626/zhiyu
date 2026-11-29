@@ -11,7 +11,7 @@ import { nextProjectTask, projectColorMeta, projectPriorityMeta, projectProgress
 
 type ProjectFilter = 'active' | 'all' | 'completed' | 'archived';
 
-export default function Projects({ navigate, selectedItemId, notify }: PageProps) {
+export default function Projects({ navigate, selectedProjectId, notify }: PageProps) {
   const {
     state, updateProject, deleteProject, toggleProjectTask, deleteProjectTask,
     deleteProjectNote, updateProjectNote,
@@ -22,7 +22,7 @@ export default function Projects({ navigate, selectedItemId, notify }: PageProps
   const [taskEditor, setTaskEditor] = useState<{ projectId: string; task?: ProjectTask } | null>(null);
   const [noteEditor, setNoteEditor] = useState<{ projectId: string; note?: ProjectNote } | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
-  const selectedProject = state.projects.find((project) => project.id === selectedItemId);
+  const selectedProject = state.projects.find((project) => project.id === selectedProjectId);
 
   const projects = useMemo(() => {
     const normalized = query.trim().toLowerCase();

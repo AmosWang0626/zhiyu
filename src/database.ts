@@ -3,17 +3,14 @@ import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { createSeedState } from './data';
 import { initializeSchema, readState, writeState } from './sqlite-state';
 import type { LearningState } from './types';
-import { normalizeLearningState } from './validation';
 
-const LEGACY_STORAGE_KEY = 'zhiyu-learning-v1';
-const INDEXEDDB_NAME = 'zhiyu-learning';
+const INDEXEDDB_NAME = 'zhiyu-learning-v2';
 const INDEXEDDB_STORE = 'databases';
 const DATABASE_KEY = 'main';
 
 export interface OpenedDatabase {
   db: Database;
   state: LearningState;
-  migrated: boolean;
 }
 
 let sqlPromise: Promise<SqlJsStatic> | null = null;
@@ -59,25 +56,12 @@ async function persistBytes(bytes: Uint8Array) {
     transaction.objectStore(INDEXEDDB_STORE).put(bytes, DATABASE_KEY);
     transaction.oncomplete = () => { database.close(); resolve(); };
     transaction.onerror = () => { database.close(); reject(transaction.error ?? new Error('无法保存本地数据库')); };
-    transaction.onabort = () => { database.close(); reject(transaction.error ?? new Error('本地数据库保存被中止')); };
+    transaction.onabort = () => { database.close(); reject(new Error('本地数据库保存被中止')); };
   });
 }
 
 export async function persistDatabase(db: Database) {
   await persistBytes(db.export());
-}
-
-function readLegacyState() {
-  const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
-  if (!raw) return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    const normalized = normalizeLearningState(parsed);
-    if (!normalized) throw new Error('invalid');
-    return normalized;
-  } catch {
-    throw new Error('检测到旧的本地数据，但格式无法读取。旧数据已保留，请先导出备份或恢复有效 JSON。');
-  }
 }
 
 async function openDatabase() {
@@ -86,17 +70,12 @@ async function openDatabase() {
   const db = bytes ? new SQL.Database(bytes) : new SQL.Database();
   initializeSchema(db);
   const existing = readState(db);
-  if (existing) return { db, state: existing, migrated: false };
+  if (existing) return { db, state: existing };
 
-  const legacy = readLegacyState();
-  const state = legacy ?? createSeedState();
+  const state = createSeedState();
   writeState(db, state);
   await persistDatabase(db);
-  return { db, state, migrated: Boolean(legacy) };
-}
-
-export function removeLegacyLearningData() {
-  localStorage.removeItem(LEGACY_STORAGE_KEY);
+  return { db, state };
 }
 
 export function getLearningDatabase() {

@@ -1,20 +1,22 @@
-export type ContentType = 'article' | 'book' | 'video' | 'course' | 'podcast';
-export type ContentStatus = 'inbox' | 'reading' | 'paused' | 'completed' | 'archived';
+export type SourceType = 'article' | 'book' | 'video' | 'course' | 'podcast';
+export type SourceStatus = 'inbox' | 'reading' | 'paused' | 'completed' | 'archived';
+export type ReadingMode = 'external' | 'local';
 export type NoteColor = 'amber' | 'blue' | 'violet' | 'green';
-export type TaskCategory = '阅读' | '练习' | '复习' | '写作';
-export type StudyKind = '阅读' | '视频' | '复习' | '专注';
+export type TaskCategory = '阅读' | '笔记' | '写作' | '复习' | '练习';
+export type StudyKind = '阅读' | '视频' | '笔记' | '写作' | '复习' | '专注';
 export type DurationUnit = 'hour' | 'day';
+export type ArticleStatus = 'draft' | 'editing' | 'ready' | 'published' | 'archived';
 
-export interface LearningItem {
+export interface LearningSource {
   id: string;
-  type: ContentType;
+  type: SourceType;
   title: string;
   author: string;
   description: string;
   url?: string;
   source: string;
   tags: string[];
-  status: ContentStatus;
+  status: SourceStatus;
   progress: number;
   totalMinutes: number;
   durationUnit?: DurationUnit;
@@ -23,17 +25,26 @@ export interface LearningItem {
   favorite: boolean;
   cover: string;
   accent: string;
+  readingMode: ReadingMode;
+  currentLocation?: string;
   content?: string;
   videoUrl?: string;
   transcript?: { time: number; text: string }[];
 }
 
+export interface NoteLocator {
+  chapter?: string;
+  page?: string;
+  time?: string;
+}
+
 export interface Note {
   id: string;
-  itemId?: string;
+  sourceId?: string;
   title: string;
   body: string;
   quote?: string;
+  locator?: NoteLocator;
   tags: string[];
   createdAt: string;
   updatedAt: string;
@@ -42,10 +53,24 @@ export interface Note {
   review: boolean;
 }
 
+export interface Article {
+  id: string;
+  title: string;
+  body: string;
+  status: ArticleStatus;
+  sourceIds: string[];
+  noteIds: string[];
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+  publishedAt?: string;
+}
+
 export interface Task {
   id: string;
   title: string;
-  itemId?: string;
+  sourceId?: string;
+  articleId?: string;
   due: string;
   estimate: number;
   estimateUnit?: DurationUnit;
@@ -57,6 +82,7 @@ export interface Task {
 
 export interface ReviewCard {
   id: string;
+  sourceId?: string;
   noteId?: string;
   question: string;
   answer: string;
@@ -72,8 +98,18 @@ export interface StudySession {
   id: string;
   date: string;
   minutes: number;
-  itemId?: string;
+  sourceId?: string;
+  articleId?: string;
   kind: StudyKind;
+}
+
+export interface DailyPlan {
+  date: string;
+  intention: string;
+  targetMinutes: number;
+  reflection?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Settings {
@@ -127,32 +163,38 @@ export interface Project {
 
 export interface LearningState {
   projects: Project[];
-  items: LearningItem[];
+  sources: LearningSource[];
   notes: Note[];
+  articles: Article[];
   tasks: Task[];
   reviewCards: ReviewCard[];
   sessions: StudySession[];
+  dailyPlans: DailyPlan[];
   settings: Settings;
-  version: 1;
+  version: 2;
 }
 
 export type ViewId =
   | 'dashboard'
-  | 'projects'
-  | 'library'
-  | 'reader'
-  | 'tasks'
+  | 'sources'
+  | 'source'
   | 'notes'
-  | 'knowledge'
+  | 'writing'
+  | 'schedule'
   | 'review'
-  | 'insights'
+  | 'projects'
+  | 'reports'
+  | 'reading'
   | 'settings';
 
 export interface PageProps {
   navigate: (view: ViewId, itemId?: string) => void;
-  selectedItemId?: string;
+  selectedSourceId?: string;
+  selectedProjectId?: string;
+  selectedReadingId?: string;
   openQuickAdd: () => void;
-  openTaskModal: (itemId?: string) => void;
-  openNoteEditor: (note?: Note, itemId?: string, quote?: string) => void;
+  openTaskModal: (sourceId?: string) => void;
+  openNoteEditor: (note?: Note, sourceId?: string, quote?: string, locator?: NoteLocator) => void;
+  openArticleEditor: (article?: Article, sourceId?: string, noteId?: string) => void;
   notify: (message: string, tone?: 'success' | 'info' | 'error') => void;
 }

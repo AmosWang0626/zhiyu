@@ -4,7 +4,7 @@ import { Button, EmptyState, Modal, PageHeader, Tag } from '../components';
 import { dueCards, reviewOptions, type ReviewRating } from '../scheduler';
 import { useLearning } from '../store';
 import type { PageProps } from '../types';
-import { formatDate } from '../utils';
+import { formatDate, dateOffset, toLocalDate } from '../utils';
 
 export default function Review({ navigate, notify }: PageProps) {
   const { state, reviewCard, addReviewCard } = useLearning();
@@ -14,6 +14,7 @@ export default function Review({ navigate, notify }: PageProps) {
   const [addOpen, setAddOpen] = useState(false);
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
+  const [sourceId, setSourceId] = useState('');
   const [ratings, setRatings] = useState<Record<ReviewRating, number>>({ again: 0, hard: 0, good: 0, easy: 0 });
   const current = state.reviewCards.find((card) => card.id === queue[0]);
   const total = queue.length + Object.values(ratings).reduce((sum, count) => sum + count, 0);
@@ -21,7 +22,7 @@ export default function Review({ navigate, notify }: PageProps) {
   const upcoming = useMemo(() => Array.from({ length: 7 }, (_, index) => {
     const date = new Date();
     date.setDate(date.getDate() + index);
-    const key = date.toISOString().slice(0, 10);
+    const key = toLocalDate(date);
     return { key, count: state.reviewCards.filter((card) => card.due === key).length };
   }), [state.reviewCards]);
   const maxUpcoming = Math.max(...upcoming.map((day) => day.count), 1);
@@ -42,13 +43,13 @@ export default function Review({ navigate, notify }: PageProps) {
 
   const addCard = () => {
     if (!question.trim() || !answer.trim()) return;
-    addReviewCard({ question: question.trim(), answer: answer.trim() });
-    setQuestion(''); setAnswer(''); setAddOpen(false);
+    addReviewCard({ question: question.trim(), answer: answer.trim(), sourceId: sourceId || undefined });
+    setQuestion(''); setAnswer(''); setSourceId(''); setAddOpen(false);
     notify('复习卡已加入今日队列', 'success');
   };
 
   return <div className="page review-page">
-    <PageHeader title="间隔复习" description="先主动回忆，再看答案。每次反馈都会调整下一次出现的时间。" actions={<Button icon={Plus} onClick={() => setAddOpen(true)}>新建复习卡</Button>} />
+    <PageHeader title="回顾" description="先主动回忆，再看答案。每次反馈都会调整下一次出现的时间。" actions={<Button icon={Plus} onClick={() => setAddOpen(true)}>新建回顾卡</Button>} />
     <section className="review-overview"><div><Layers3 size={18} /><strong>{due.length}</strong><span>今日到期</span></div><div><Brain size={18} /><strong>{state.reviewCards.length}</strong><span>全部卡片</span></div><div><CalendarClock size={18} /><strong>{Math.round(state.reviewCards.reduce((sum, card) => sum + card.interval, 0) / Math.max(1, state.reviewCards.length))} 天</strong><span>平均间隔</span></div><div className="review-overview-message"><Sparkles size={17} /><span>{due.length ? '少量、规律、主动回忆，比临时突击更可靠。' : '今天的复习节奏已经完成，休息一下也很好。'}</span></div></section>
 
     <div className="review-layout">
@@ -58,7 +59,7 @@ export default function Review({ navigate, notify }: PageProps) {
           <div className="review-card">
             <div className="review-card-label"><span>{revealed ? '答案' : '问题'}</span>{current.repetitions > 0 && <Tag>已复习 {current.repetitions} 次</Tag>}</div>
             <h2>{revealed ? current.answer : current.question}</h2>
-            {revealed && <div className="review-answer-source">{state.notes.find((note) => note.id === current.noteId) ? <button onClick={() => navigate('notes')}>查看来源笔记 <ArrowRight size={13} /></button> : <span>主动回忆后，对照答案检查细节</span>}</div>}
+            {revealed && <div className="review-answer-source">{state.notes.find((note) => note.id === current.noteId) ? <button onClick={() => { const note = state.notes.find((entry) => entry.id === current.noteId); if (note?.sourceId) navigate('source', note.sourceId); else navigate('notes'); }}>查看来源 <ArrowRight size={13} /></button> : <span>主动回忆后，对照答案检查细节</span>}</div>}
           </div>
           {!revealed ? <Button variant="primary" size="md" onClick={() => setRevealed(true)}>显示答案 <ArrowRight size={15} /></Button> : <div className="rating-buttons">{(Object.keys(reviewOptions) as ReviewRating[]).map((rating) => <button key={rating} className={`rating-${rating}`} onClick={() => rate(rating)}><strong>{reviewOptions[rating].label}</strong><span>{reviewOptions[rating].interval(current)}</span></button>)}</div>}
           <p className="review-keyboard-hint">诚实反馈记忆状态，调度算法会为你安排合适的间隔。</p>
@@ -72,8 +73,8 @@ export default function Review({ navigate, notify }: PageProps) {
       </aside>
     </div>
 
-    {addOpen && <Modal title="新建复习卡" description="把需要长期记住的内容改写成一个问题。" onClose={() => setAddOpen(false)} footer={<><Button onClick={() => setAddOpen(false)}>取消</Button><Button variant="primary" icon={Plus} onClick={addCard} disabled={!question.trim() || !answer.trim()}>加入复习</Button></>}>
-      <div className="form-stack"><label className="field"><span>问题</span><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="例如：为什么主动回忆比重复阅读更有效？" autoFocus /></label><label className="field"><span>答案</span><textarea rows={5} value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="用简洁、准确的语言写下答案。" /></label></div>
+    {addOpen && <Modal title="新建回顾卡" description="把需要长期记住的内容改写成一个问题。" onClose={() => setAddOpen(false)} footer={<><Button onClick={() => setAddOpen(false)}>取消</Button><Button variant="primary" icon={Plus} onClick={addCard} disabled={!question.trim() || !answer.trim()}>加入回顾</Button></>}>
+      <div className="form-stack"><label className="field"><span>问题</span><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="例如：为什么主动回忆比重复阅读更有效？" autoFocus /></label><label className="field"><span>答案</span><textarea rows={5} value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder="用简洁、准确的语言写下答案。" /></label><label className="field"><span>关联来源</span><select value={sourceId} onChange={(event) => setSourceId(event.target.value)}><option value="">不关联来源</option>{state.sources.map((source) => <option key={source.id} value={source.id}>{source.title}</option>)}</select></label></div>
     </Modal>}
   </div>;
 }
