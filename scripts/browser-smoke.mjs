@@ -153,6 +153,7 @@ try {
   await screenshot('sources-desktop.png');
   await evaluate(`document.querySelector('.library-title').click()`);
   await waitFor(`location.hash.includes('/source/') && document.querySelector('.source-workspace')`);
+  const sourceHash = await evaluate('location.hash');
   await check('source workspace supports external reading without local content', `document.querySelector('.source-hero') && document.querySelector('.source-tabs')`);
   await screenshot('source-workspace-desktop.png');
 
@@ -168,14 +169,47 @@ try {
   await clickText('笔记', '.source-tabs button', false);
 
   await clickText('记笔记', '.source-header-actions button');
-  await waitFor(`document.querySelector('dialog[open]')`);
-  await fill('.modal .editor-title', '自动化烟雾测试：主动回忆');
-  await fill('.modal .editor-body', '## 理解\n\n先合上资料复述，再回到原文检查遗漏。');
-  await fill('.modal input[placeholder="例如：第 4 章"]', '第 3 章');
-  await fill('.modal input[placeholder="126-131"]', '88-92');
-  await evaluate(`[...document.querySelectorAll('.modal .check-line input')].find((input) => input.nextElementSibling?.textContent.includes('加入间隔复习')).click()`);
-  await clickText('保存笔记', '.modal button');
-  await waitFor(`!document.querySelector('dialog[open]') && [...document.querySelectorAll('.source-note-top strong')].some((node) => node.textContent.includes('自动化烟雾测试'))`);
+  await waitFor(`document.querySelector('.editor-page') && location.hash.includes('/note-editor/new') && !document.querySelector('dialog[open]')`);
+  await fill('.editor-page .editor-title', '自动化烟雾测试：主动回忆');
+  await fill('.editor-page .editor-body', '## 理解\n\n先合上资料复述，再回到原文检查遗漏。\n\n---\n\n- 回到原文');
+  await check('note editor opens as a full page with live split preview', `document.querySelector('.markdown-workspace.mode-split') && document.querySelector('.editor-page .editor-body') && document.querySelector('.markdown-live-preview') && document.querySelector('.editor-page').getBoundingClientRect().width > 900`);
+  await check('live preview renders headings dividers and lists', `document.querySelector('.markdown-live-preview .markdown h2')?.textContent === '理解' && document.querySelector('.markdown-live-preview .markdown hr') && document.querySelector('.markdown-live-preview .markdown ul li')?.textContent === '回到原文'`);
+  await evaluate(`(() => {
+    const textarea = document.querySelector('.editor-page .editor-body');
+    textarea.focus();
+    textarea.setSelectionRange(0, 0);
+    document.querySelector('.editor-page button[aria-label="一级标题"]').click();
+  })()`);
+  await waitFor(`document.querySelector('.editor-page .editor-body')?.value.startsWith('# 理解') && document.querySelector('.editor-page .editor-body')?.selectionStart === 2`);
+  await check('format toolbar applies a heading without losing the caret', `document.querySelector('.editor-page .editor-body')?.value.startsWith('# 理解') && document.querySelector('.editor-page .editor-body')?.selectionStart === 2`);
+  await fill('.editor-page .editor-body', '上文');
+  await evaluate(`document.querySelector('.editor-page button[aria-label="分割线"]').click()`);
+  await waitFor(`document.querySelector('.editor-page .editor-body')?.value === ['上文', '', '---', '', ''].join(String.fromCharCode(10)) && document.querySelector('.markdown-live-preview .markdown hr')`);
+  await check('divider toolbar inserts a rendered horizontal rule', `document.querySelector('.editor-page .editor-body')?.value === ['上文', '', '---', '', ''].join(String.fromCharCode(10)) && document.querySelectorAll('.markdown-live-preview .markdown hr').length === 1`);
+  await fill('.editor-page .editor-body', '***');
+  await waitFor(`document.querySelector('.editor-page .editor-body')?.value === '---' && document.querySelector('.editor-page .editor-body')?.selectionStart === 3 && document.querySelector('.markdown-live-preview .markdown hr')`);
+  await check('typed divider normalizes without moving the caret to line start', `document.querySelector('.editor-page .editor-body')?.value === '---' && document.querySelector('.editor-page .editor-body')?.selectionStart === 3`);
+  await evaluate(`(() => {
+    const textarea = document.querySelector('.editor-page .editor-body');
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+    setter.call(textarea, '- 甲');
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    textarea.focus();
+    textarea.setSelectionRange(3, 3);
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  })()`);
+  await waitFor(`document.querySelector('.editor-page .editor-body')?.value === ['- 甲', '- '].join(String.fromCharCode(10)) && document.querySelector('.editor-page .editor-body')?.selectionStart === 6`);
+  await check('Enter continues a markdown list item', `document.querySelector('.editor-page .editor-body')?.value === ['- 甲', '- '].join(String.fromCharCode(10)) && document.querySelector('.editor-page .editor-body')?.selectionStart === 6`);
+  await fill('.editor-page .editor-body', '## 理解\n\n先合上资料复述，再回到原文检查遗漏。\n\n---\n\n- 回到原文');
+  await clickText('预览', '.markdown-view-switch button');
+  await check('preview mode hides the source textarea', `!document.querySelector('.editor-page .editor-body') && document.querySelector('.markdown-live-preview .markdown h2')`);
+  await clickText('分栏', '.markdown-view-switch button');
+  await screenshot('note-editor-live-preview-desktop.png');
+  await fill('.editor-page input[placeholder="例如：第 4 章"]', '第 3 章');
+  await fill('.editor-page input[placeholder="126-131"]', '88-92');
+  await evaluate(`[...document.querySelectorAll('.editor-page .check-line input')].find((input) => input.nextElementSibling?.textContent.includes('加入间隔复习')).click()`);
+  await clickText('保存笔记', '.editor-page-actions button');
+  await waitFor(`document.querySelector('.source-workspace') && [...document.querySelectorAll('.source-note-top strong')].some((node) => node.textContent.includes('自动化烟雾测试'))`);
   await waitForSaved();
   await reload();
   await waitFor(`[...document.querySelectorAll('.source-note-top strong')].some((node) => node.textContent.includes('自动化烟雾测试'))`);
@@ -189,19 +223,34 @@ try {
     return true;
   })()`);
   if (!noteCardClicked) throw new Error('Could not open article draft from smoke-test note');
-  await waitFor(`document.querySelector('dialog[open]')`);
-  await check('article drafting starts from note content', `document.querySelector('.modal .article-body')?.value.includes('先合上资料复述')`);
-  await fill('.modal .editor-title', '自动化烟雾测试：从笔记到文章');
-  await fill('.modal .article-body', '## 写作闭环\n\n把阅读中的问题改写成自己的解释，再连接到可以行动的场景。');
-  await clickText('保存文章', '.modal button');
-  await waitFor(`!document.querySelector('dialog[open]')`);
-  await clickText('文章', '.source-tabs button', false);
-  await waitFor(`[...document.querySelectorAll('.source-article-card h3')].some((node) => node.textContent.includes('自动化烟雾测试'))`);
+  await waitFor(`document.querySelector('.editor-page') && location.hash.includes('/article-editor/new')`);
+  await check('article drafting starts from note content', `document.querySelector('.editor-page .article-body')?.value.includes('先合上资料复述')`);
+  await fill('.editor-page .editor-title', '自动化烟雾测试：从笔记到文章');
+  await fill('.editor-page .article-body', '## 写作闭环\n\n把阅读中的问题改写成自己的解释，再连接到可以行动的场景。');
+  await clickText('保存文章', '.editor-page-actions button');
+  await waitFor(`document.querySelector('.source-workspace')`);
+  await clickText('写作', '.learning-subnav button');
+  await waitFor(`document.querySelector('.writing-page') && [...document.querySelectorAll('.article-card')].some((node) => node.textContent.includes('自动化烟雾测试：从笔记到文章'))`);
   await waitForSaved();
   await reload();
+  await clickText('写作', '.learning-subnav button');
+  await waitFor(`document.querySelector('.writing-page') && [...document.querySelectorAll('.article-card')].some((node) => node.textContent.includes('自动化烟雾测试：从笔记到文章'))`);
+  await check('article persists after SQLite save', `[...document.querySelectorAll('.article-card')].some((node) => node.textContent.includes('自动化烟雾测试：从笔记到文章'))`);
+  await navigate(sourceHash.slice(1));
   await clickText('文章', '.source-tabs button', false);
   await waitFor(`[...document.querySelectorAll('.source-article-card h3')].some((node) => node.textContent.includes('自动化烟雾测试'))`);
   await check('article persists with source relationship', `[...document.querySelectorAll('.source-article-card h3')].some((node) => node.textContent.includes('自动化烟雾测试'))`);
+
+  await clickText('原文', '.source-tabs button', false);
+  await clickText('原文', '.source-panel-heading button', false);
+  await waitFor(`document.querySelector('.editor-page') && location.hash.includes('/content-editor/') && document.querySelector('.editor-page .content-body')`);
+  await check('local content opens in the full page editor', `document.querySelector('.editor-page') && document.querySelector('.markdown-live-preview') && !document.querySelector('dialog[open]')`);
+  await fill('.editor-page .content-body', '## 本地原文验证\n\n这一段文字来自独立编辑页面。');
+  await clickText('保存原文', '.editor-page-actions button');
+  await waitFor(`document.querySelector('.source-workspace')`);
+  await clickText('原文', '.source-tabs button', false);
+  await waitFor(`document.querySelector('.source-document')?.textContent.includes('本地原文验证')`);
+  await check('local content persists after page editor save', `document.querySelector('.source-document')?.textContent.includes('这一段文字来自独立编辑页面')`);
 
   await clickText('写作', '.learning-subnav button');
   await waitFor(`document.querySelector('.writing-page')`);
@@ -249,8 +298,9 @@ try {
   await waitFor(`document.querySelector('.reading-detail') && document.querySelector('h1')?.textContent === '自动化烟雾测试：主动回忆'`);
   await check('reading detail supports direct route reload', `decodeURIComponent(location.hash).includes('/reading/note:') && document.body.textContent.includes('先合上资料复述')`);
   await clickText('编辑笔记', '.reading-detail-toolbar button');
-  await waitFor(`document.querySelector('dialog[open]') && document.querySelector('.modal .editor-title')?.value === '自动化烟雾测试：主动回忆'`);
-  await clickText('取消', '.modal button');
+  await waitFor(`document.querySelector('.editor-page') && document.querySelector('.editor-page .editor-title')?.value === '自动化烟雾测试：主动回忆'`);
+  await clickText('取消', '.editor-page-actions button');
+  await waitFor(`document.querySelector('.reading-detail') && document.querySelector('h1')?.textContent === '自动化烟雾测试：主动回忆'`);
 
   await setViewport(390, 844, true);
   await navigate('');
@@ -264,11 +314,21 @@ try {
   await navigate('reading');
   await check('mobile reading feed has no horizontal overflow', `document.documentElement.scrollWidth <= window.innerWidth && document.querySelectorAll('.reading-entry').length >= 8`);
   await screenshot('reading-mobile.png');
-  await evaluate(`document.querySelector('.reading-entry').click()`);
-  await waitFor(`document.querySelector('.reading-detail')`);
+  const mobileArticleEntryClicked = await evaluate(`(() => {
+    const entry = [...document.querySelectorAll('.reading-entry')].find((node) => node.textContent.includes('从笔记到文章'));
+    if (!entry) return false;
+    entry.click();
+    return true;
+  })()`);
+  if (!mobileArticleEntryClicked) throw new Error('Could not open smoke-test article on mobile');
+  await waitFor(`document.querySelector('.reading-detail') && document.querySelector('h1')?.textContent.includes('从笔记到文章')`);
   await check('mobile reading detail renders article and linked note', `document.querySelector('h1')?.textContent.includes('从笔记到文章') && document.body.textContent.includes('自动化烟雾测试：主动回忆') && document.querySelector('.reading-detail-body .markdown')`);
   await check('mobile reading detail has no horizontal overflow', `document.documentElement.scrollWidth <= window.innerWidth`);
   await screenshot('reading-detail-mobile.png');
+  await clickText('继续写作', '.reading-detail button');
+  await waitFor(`document.querySelector('.editor-page') && document.querySelector('.editor-page .article-body')`);
+  await check('mobile editor stacks live preview without overflow', `getComputedStyle(document.querySelector('.markdown-workspace')).gridTemplateColumns.split(' ').length === 1 && document.querySelector('.markdown-live-preview') && !document.querySelector('.mobile-bottom-nav') && document.documentElement.scrollWidth <= window.innerWidth`);
+  await screenshot('article-editor-live-preview-mobile.png');
 
   if (consoleErrors.length) throw new Error(`Browser console errors:\n${consoleErrors.join('\n')}`);
   console.log(JSON.stringify({ passed: results.length, results }, null, 2));

@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import type { ArticleStatus, DurationUnit, LearningSource, NoteColor, SourceType } from './types';
 import { durationUnitMeta, initials, isContentHeading, truncateText } from './utils';
+import { isHorizontalRule } from './markdown-editor';
 
 export const contentMeta: Record<SourceType, { label: string; icon: LucideIcon }> = {
   article: { label: '文章', icon: FileText },
@@ -141,9 +142,9 @@ export function Markdown({ content }: { content: string }) {
     if (/^\s*```/.test(line)) {
       fenced = !fenced;
       current.push(line);
-    } else if (!fenced && (isContentHeading(line) || !line.trim())) {
+    } else if (!fenced && (/^[ \t]{0,3}#{1,3}[ \t]+/.test(line) || isHorizontalRule(line.trim()) || !line.trim())) {
       flush();
-      if (isContentHeading(line)) blocks.push(line);
+      if (/^[ \t]{0,3}#{1,3}[ \t]+/.test(line) || isHorizontalRule(line.trim())) blocks.push(line);
     } else {
       current.push(line);
     }
@@ -153,6 +154,8 @@ export function Markdown({ content }: { content: string }) {
   return <div className="markdown">{blocks.map((block, index) => {
     const trimmed = block.trim();
     if (!trimmed) return null;
+    if (isHorizontalRule(trimmed)) return <hr key={index} />;
+    if (/^[ \t]{0,3}#[ \t]+/.test(trimmed)) return <h1 key={index}><InlineText text={trimmed.replace(/^[ \t]{0,3}#[ \t]+/, '')} /></h1>;
     if (isContentHeading(trimmed)) return <h2 key={index}><InlineText text={trimmed.replace(/^[ \t]{0,3}##[ \t]+/, '')} /></h2>;
     if (trimmed.startsWith('### ')) return <h3 key={index}><InlineText text={trimmed.slice(4)} /></h3>;
     if (trimmed.startsWith('> ')) return <blockquote key={index}><InlineText text={trimmed.slice(2)} /></blockquote>;

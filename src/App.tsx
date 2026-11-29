@@ -20,7 +20,10 @@ import Review from './pages/Review';
 import Reports from './pages/Reports';
 import Reading from './pages/Reading';
 import Settings from './pages/Settings';
-import { ArticleEditorModal, NoteEditorModal, QuickAddModal, TaskModal } from './overlays';
+import NoteEditorPage from './pages/NoteEditorPage';
+import ArticleEditorPage from './pages/ArticleEditorPage';
+import SourceContentEditorPage from './pages/SourceContentEditorPage';
+import { QuickAddModal, TaskModal } from './overlays';
 
 const primaryNav: { id: ViewId; label: string; icon: LucideIcon }[] = [
   { id: 'dashboard', label: '今日', icon: Home },
@@ -38,18 +41,20 @@ const learningNav: { id: ViewId; label: string; icon: LucideIcon }[] = [
   { id: 'review', label: '回顾', icon: Layers3 },
 ];
 
-const learningViews: ViewId[] = ['sources', 'source', 'notes', 'writing', 'schedule', 'review'];
-const validViews: ViewId[] = ['dashboard', 'sources', 'source', 'notes', 'writing', 'schedule', 'review', 'projects', 'reports', 'reading', 'settings'];
+const learningViews: ViewId[] = ['sources', 'source', 'notes', 'writing', 'schedule', 'review', 'note-editor', 'article-editor', 'content-editor'];
+const validViews: ViewId[] = ['dashboard', 'sources', 'source', 'notes', 'writing', 'schedule', 'review', 'projects', 'reports', 'reading', 'settings', 'note-editor', 'article-editor', 'content-editor'];
 const pageLabels: Record<ViewId, string> = {
   dashboard: '今日', sources: '书架', source: '书籍主页', notes: '笔记', writing: '写作',
   schedule: '每日安排', review: '回顾', projects: '项目', reports: '报告', reading: '阅览', settings: '设置与数据',
+  'note-editor': '编辑笔记', 'article-editor': '编辑文章', 'content-editor': '编辑原文',
 };
 
 function parseRoute() {
-  const parts = window.location.hash.replace(/^#\/?/, '').split('/');
+  const [path, query = ''] = window.location.hash.replace(/^#\/?/, '').split('?');
+  const parts = path.split('/');
   let itemId = parts[1] ?? '';
   try { itemId = decodeURIComponent(itemId); } catch { /* Keep malformed deep links from breaking navigation. */ }
-  return { view: validViews.includes(parts[0] as ViewId) ? parts[0] as ViewId : 'dashboard', itemId };
+  return { view: validViews.includes(parts[0] as ViewId) ? parts[0] as ViewId : 'dashboard', itemId, params: new URLSearchParams(query) };
 }
 
 export default function App() {
@@ -57,8 +62,6 @@ export default function App() {
   const [route, setRoute] = useState(parseRoute);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [taskModal, setTaskModal] = useState<{ open: boolean; sourceId?: string }>({ open: false });
-  const [noteModal, setNoteModal] = useState<{ open: boolean; note?: Note; sourceId?: string; quote?: string; locator?: NoteLocator }>({ open: false });
-  const [articleModal, setArticleModal] = useState<{ open: boolean; article?: Article; sourceId?: string; noteId?: string }>({ open: false });
   const [commandOpen, setCommandOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState<{ id: number; message: string; tone: 'success' | 'info' | 'error' } | null>(null);
@@ -66,7 +69,18 @@ export default function App() {
   const notify = useCallback((message: string, tone: 'success' | 'info' | 'error' = 'info') => setToast({ id: Date.now(), message, tone }), []);
   const navigate = useCallback((view: ViewId, itemId?: string) => {
     window.location.hash = `/${view}${itemId ? `/${encodeURIComponent(itemId)}` : ''}`;
-    setRoute({ view, itemId: itemId ?? '' });
+    setRoute({ view, itemId: itemId ?? '', params: new URLSearchParams() });
+    setMobileNavOpen(false);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, []);
+
+  const navigateEditor = useCallback((view: ViewId, itemId: string, values: Record<string, string | undefined>, returnTo?: string) => {
+    const params = new URLSearchParams();
+    Object.entries(values).forEach(([key, value]) => { if (value) params.set(key, value); });
+    if (returnTo) params.set('returnTo', returnTo);
+    const query = params.toString();
+    window.location.hash = `/${view}/${encodeURIComponent(itemId)}${query ? `?${query}` : ''}`;
+    setRoute(parseRoute());
     setMobileNavOpen(false);
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
@@ -82,18 +96,52 @@ export default function App() {
       const target = event.target as HTMLElement;
       const editing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setCommandOpen((value) => !value); }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'n') { event.preventDefault(); setNoteModal({ open: true }); }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'n') { event.preventDefault(); navigate('note-editor', 'new'); }
       if (event.key === '/' && !editing) { event.preventDefault(); setCommandOpen(true); }
       if (event.key === 'Escape') setMobileNavOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [navigate]);
 
   const dueCount = dueCards(state.reviewCards).length;
   const todayMinutes = state.sessions.filter((session) => session.date === toLocalDate()).reduce((sum, session) => sum + session.minutes, 0);
   const learningActive = learningViews.includes(route.view);
+  const editorMode = ['note-editor', 'article-editor', 'content-editor'].includes(route.view);
   const pageTitle = pageLabels[route.view];
+  const currentReturnTo = editorMode ? undefined : route.itemId ? `${route.view}/${route.itemId}` : route.view;
+
+  const openNoteEditor = useCallback((note?: Note, sourceId?: string, quote?: string, locator?: NoteLocator) => {
+    navigateEditor('note-editor', note?.id ?? 'new', {
+      sourceId: note?.sourceId ?? sourceId,
+      quote: note ? undefined : quote,
+      chapter: note ? undefined : locator?.chapter,
+      page: note ? undefined : locator?.page,
+      time: note ? undefined : locator?.time,
+    }, currentReturnTo);
+  }, [currentReturnTo, navigateEditor]);
+
+  const openArticleEditor = useCallback((article?: Article, sourceId?: string, noteId?: string) => {
+    navigateEditor('article-editor', article?.id ?? 'new', {
+      sourceId: article?.sourceIds[0] ?? sourceId,
+      noteId: article ? undefined : noteId,
+    }, currentReturnTo);
+  }, [currentReturnTo, navigateEditor]);
+
+  const openContentEditor = useCallback((sourceId: string) => {
+    navigateEditor('content-editor', sourceId, {}, currentReturnTo ?? `source/${sourceId}`);
+  }, [currentReturnTo, navigateEditor]);
+
+  const closeEditor = useCallback((fallbackView: ViewId, fallbackId?: string) => {
+    const returnTo = route.params.get('returnTo');
+    if (returnTo && /^[a-z-]+(?:\/[^/]+)?$/.test(returnTo)) {
+      window.location.hash = `/${returnTo}`;
+      setRoute(parseRoute());
+    } else navigate(fallbackView, fallbackId);
+    setMobileNavOpen(false);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [navigate, route.params]);
+
   const pageProps: PageProps = {
     navigate,
     selectedSourceId: route.itemId,
@@ -101,8 +149,9 @@ export default function App() {
     selectedReadingId: route.view === 'reading' ? route.itemId : undefined,
     openQuickAdd: () => setQuickAddOpen(true),
     openTaskModal: (sourceId?: string) => setTaskModal({ open: true, sourceId }),
-    openNoteEditor: (note?: Note, sourceId?: string, quote?: string, locator?: NoteLocator) => setNoteModal({ open: true, note, sourceId, quote, locator }),
-    openArticleEditor: (article?: Article, sourceId?: string, noteId?: string) => setArticleModal({ open: true, article, sourceId, noteId }),
+    openNoteEditor,
+    openArticleEditor,
+    openContentEditor,
     notify,
   };
 
@@ -118,10 +167,21 @@ export default function App() {
     case 'reports': content = <Reports {...pageProps} />; break;
     case 'reading': content = <Reading {...pageProps} />; break;
     case 'settings': content = <Settings {...pageProps} />; break;
+    case 'note-editor': {
+      const sourceId = route.params.get('sourceId') ?? state.notes.find((note) => note.id === route.itemId)?.sourceId;
+      content = <NoteEditorPage noteId={route.itemId === 'new' ? undefined : route.itemId} initialSourceId={route.params.get('sourceId') ?? undefined} initialQuote={route.params.get('quote') ?? undefined} initialLocator={{ chapter: route.params.get('chapter') ?? undefined, page: route.params.get('page') ?? undefined, time: route.params.get('time') ?? undefined }} onClose={() => closeEditor(sourceId ? 'source' : 'notes', sourceId)} notify={notify} />;
+      break;
+    }
+    case 'article-editor': {
+      const sourceId = route.params.get('sourceId') ?? state.articles.find((article) => article.id === route.itemId)?.sourceIds[0];
+      content = <ArticleEditorPage articleId={route.itemId === 'new' ? undefined : route.itemId} initialSourceId={route.params.get('sourceId') ?? undefined} initialNoteId={route.params.get('noteId') ?? undefined} onClose={() => closeEditor(sourceId ? 'source' : 'writing', sourceId)} notify={notify} />;
+      break;
+    }
+    case 'content-editor': content = <SourceContentEditorPage sourceId={route.itemId} onClose={() => closeEditor('source', route.itemId)} notify={notify} />; break;
     default: content = <Dashboard {...pageProps} />;
   }
 
-  return <div className={`app-shell ${route.view === 'source' ? 'source-mode' : ''}`}>
+  return <div className={`app-shell ${route.view === 'source' ? 'source-mode' : ''} ${editorMode ? 'editor-mode' : ''}`}>
     <a className="skip-link" href="#main-content">跳到主要内容</a>
     {mobileNavOpen && <button className="nav-backdrop" aria-label="关闭导航" onClick={() => setMobileNavOpen(false)} />}
     <aside className={`sidebar ${mobileNavOpen ? 'open' : ''}`}>
@@ -138,18 +198,16 @@ export default function App() {
     </aside>
 
     <div className="app-content">
-      {route.view !== 'source' && <header className="topbar"><div className="topbar-left"><IconButton label="打开导航" icon={Menu} className="mobile-menu" onClick={() => setMobileNavOpen(true)} /><span className="topbar-page">{pageTitle}</span><span className="topbar-date">{formatDate(toLocalDate(), { month: 'long', day: 'numeric', weekday: 'long' })}</span></div><div className="topbar-right"><button className="command-trigger" onClick={() => setCommandOpen(true)}><Search size={15} /><span>搜索书籍、笔记、文章…</span><kbd>⌘ K</kbd></button><span className={`local-badge storage-${storageStatus}`}><i />{storageStatus === 'saving' ? '正在保存到 SQLite' : storageStatus === 'error' ? '数据保存失败' : 'SQLite 已保存在本机'}</span><div className="theme-toggle" role="group" aria-label="主题切换"><IconButton label="切换到浅色主题" icon={Sun} className={state.settings.theme === 'light' ? 'active' : ''} aria-pressed={state.settings.theme === 'light'} onClick={() => updateSettings({ theme: 'light' })} /><IconButton label="切换到深色主题" icon={Moon} className={state.settings.theme === 'dark' ? 'active' : ''} aria-pressed={state.settings.theme === 'dark'} onClick={() => updateSettings({ theme: 'dark' })} /></div>{route.view !== 'projects' && <Button variant="primary" size="sm" icon={Plus} onClick={() => setQuickAddOpen(true)}>添加来源</Button>}</div></header>}
-      {learningActive && route.view !== 'source' && <nav className="learning-mobile-nav" aria-label="移动端学习导航">{learningNav.map((item) => <button key={item.id} className={route.view === item.id ? 'active' : ''} onClick={() => navigate(item.id)}><item.icon size={15} />{item.label}{item.id === 'review' && dueCount > 0 && <em>{dueCount}</em>}</button>)}</nav>}
+      {route.view !== 'source' && !editorMode && <header className="topbar"><div className="topbar-left"><IconButton label="打开导航" icon={Menu} className="mobile-menu" onClick={() => setMobileNavOpen(true)} /><span className="topbar-page">{pageTitle}</span><span className="topbar-date">{formatDate(toLocalDate(), { month: 'long', day: 'numeric', weekday: 'long' })}</span></div><div className="topbar-right"><button className="command-trigger" onClick={() => setCommandOpen(true)}><Search size={15} /><span>搜索书籍、笔记、文章…</span><kbd>⌘ K</kbd></button><span className={`local-badge storage-${storageStatus}`}><i />{storageStatus === 'saving' ? '正在保存到 SQLite' : storageStatus === 'error' ? '数据保存失败' : 'SQLite 已保存在本机'}</span><div className="theme-toggle" role="group" aria-label="主题切换"><IconButton label="切换到浅色主题" icon={Sun} className={state.settings.theme === 'light' ? 'active' : ''} aria-pressed={state.settings.theme === 'light'} onClick={() => updateSettings({ theme: 'light' })} /><IconButton label="切换到深色主题" icon={Moon} className={state.settings.theme === 'dark' ? 'active' : ''} aria-pressed={state.settings.theme === 'dark'} onClick={() => updateSettings({ theme: 'dark' })} /></div>{route.view !== 'projects' && <Button variant="primary" size="sm" icon={Plus} onClick={() => setQuickAddOpen(true)}>添加来源</Button>}</div></header>}
+      {learningActive && route.view !== 'source' && !editorMode && <nav className="learning-mobile-nav" aria-label="移动端学习导航">{learningNav.map((item) => <button key={item.id} className={route.view === item.id ? 'active' : ''} onClick={() => navigate(item.id)}><item.icon size={15} />{item.label}{item.id === 'review' && dueCount > 0 && <em>{dueCount}</em>}</button>)}</nav>}
       <main id="main-content">{content}</main>
     </div>
 
-    <nav className="mobile-bottom-nav" aria-label="移动端导航">{primaryNav.map((item) => <button key={item.id} className={route.view === item.id || item.id === 'sources' && learningActive ? 'active' : ''} onClick={() => navigate(item.id)}><item.icon size={19} /><span>{item.label}</span>{item.id === 'sources' && dueCount > 0 && <i />}</button>)}<button onClick={() => setMobileNavOpen(true)}><Menu size={19} /><span>更多</span></button></nav>
+    {!editorMode && <nav className="mobile-bottom-nav" aria-label="移动端导航">{primaryNav.map((item) => <button key={item.id} className={route.view === item.id || item.id === 'sources' && learningActive ? 'active' : ''} onClick={() => navigate(item.id)}><item.icon size={19} /><span>{item.label}</span>{item.id === 'sources' && dueCount > 0 && <i />}</button>)}<button onClick={() => setMobileNavOpen(true)}><Menu size={19} /><span>更多</span></button></nav>}
 
     {quickAddOpen && <QuickAddModal onClose={() => setQuickAddOpen(false)} onCreated={(id) => { setQuickAddOpen(false); navigate('source', id); }} notify={notify} />}
     {taskModal.open && <TaskModal initialSourceId={taskModal.sourceId} onClose={() => setTaskModal({ open: false })} notify={notify} />}
-    {noteModal.open && <NoteEditorModal note={noteModal.note} initialSourceId={noteModal.sourceId} initialQuote={noteModal.quote} initialLocator={noteModal.locator} onClose={() => setNoteModal({ open: false })} notify={notify} />}
-    {articleModal.open && <ArticleEditorModal article={articleModal.article} initialSourceId={articleModal.sourceId} initialNoteId={articleModal.noteId} onClose={() => setArticleModal({ open: false })} notify={notify} />}
-    {commandOpen && <CommandPalette onClose={() => setCommandOpen(false)} navigate={navigate} openQuickAdd={() => { setCommandOpen(false); setQuickAddOpen(true); }} openTask={() => { setCommandOpen(false); setTaskModal({ open: true }); }} openNote={() => { setCommandOpen(false); setNoteModal({ open: true }); }} openArticle={() => { setCommandOpen(false); setArticleModal({ open: true }); }} />}
+    {commandOpen && <CommandPalette onClose={() => setCommandOpen(false)} navigate={navigate} openQuickAdd={() => { setCommandOpen(false); setQuickAddOpen(true); }} openTask={() => { setCommandOpen(false); setTaskModal({ open: true }); }} openNote={() => { setCommandOpen(false); openNoteEditor(); }} openArticle={() => { setCommandOpen(false); openArticleEditor(); }} />}
     {toast && <Toast key={toast.id} message={toast.message} tone={toast.tone} onClose={() => setToast(null)} />}
   </div>;
 }

@@ -185,7 +185,10 @@ export type ViewId =
   | 'projects'
   | 'reports'
   | 'reading'
-  | 'settings';
+  | 'settings'
+  | 'note-editor'
+  | 'article-editor'
+  | 'content-editor';
 
 export interface PageProps {
   navigate: (view: ViewId, itemId?: string) => void;
@@ -196,5 +199,6 @@ export interface PageProps {
   openTaskModal: (sourceId?: string) => void;
   openNoteEditor: (note?: Note, sourceId?: string, quote?: string, locator?: NoteLocator) => void;
   openArticleEditor: (article?: Article, sourceId?: string, noteId?: string) => void;
+  openContentEditor: (sourceId: string) => void;
   notify: (message: string, tone?: 'success' | 'info' | 'error') => void;
 }

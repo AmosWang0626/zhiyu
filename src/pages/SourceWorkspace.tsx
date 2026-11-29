@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, Clock3, ExternalLink, FilePenLine,
   FileText, Link2, NotebookPen, Pencil, Pin, Plus, Sparkles, Upload,
@@ -10,7 +10,7 @@ import { durationToMinutes, formatDate, formatDuration, stripMarkdown, toLocalDa
 
 type SourceTab = 'notes' | 'articles' | 'content' | 'details';
 
-export default function SourceWorkspace({ navigate, selectedSourceId, openTaskModal, openNoteEditor, openArticleEditor, notify }: PageProps) {
+export default function SourceWorkspace({ navigate, selectedSourceId, openTaskModal, openNoteEditor, openArticleEditor, openContentEditor, notify }: PageProps) {
   const { state, updateSource, addSession } = useLearning();
   const source = state.sources.find((entry) => entry.id === selectedSourceId) ?? state.sources.find((entry) => entry.status === 'reading') ?? state.sources[0];
   const [tab, setTab] = useState<SourceTab>('notes');
@@ -19,13 +19,9 @@ export default function SourceWorkspace({ navigate, selectedSourceId, openTaskMo
   const [logOpen, setLogOpen] = useState(false);
   const [logDuration, setLogDuration] = useState(0.5);
   const [logUnit, setLogUnit] = useState<DurationUnit>('hour');
-  const [contentOpen, setContentOpen] = useState(false);
-  const [contentDraft, setContentDraft] = useState('');
-  const [contentError, setContentError] = useState('');
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkDraft, setLinkDraft] = useState('');
   const [linkError, setLinkError] = useState('');
-  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setLocationDraft(source?.currentLocation ?? '');
@@ -56,34 +52,6 @@ export default function SourceWorkspace({ navigate, selectedSourceId, openTaskMo
     updateSource(source.id, { lastReadAt: new Date().toISOString(), currentLocation: locationDraft.trim() || source.currentLocation, status: source.status === 'inbox' ? 'reading' : source.status });
     setLogOpen(false);
     notify(`已记录 ${formatDuration(durationToMinutes(logDuration, logUnit))}`, 'success');
-  };
-
-  const openContentEditor = () => {
-    setContentDraft(source.content ?? '');
-    setContentError('');
-    setContentOpen(true);
-  };
-
-  const saveContent = () => {
-    if (!contentDraft.trim()) { setContentError('请先粘贴正文或选择文件'); return; }
-    updateSource(source.id, { content: contentDraft.trim(), readingMode: 'local' });
-    setContentOpen(false);
-    notify('原文已保存', 'success');
-  };
-
-  const importContent = async (file?: File) => {
-    if (fileRef.current) fileRef.current.value = '';
-    if (!file) return;
-    if (!/\.(md|markdown|txt)$/i.test(file.name)) { setContentError('请选择 Markdown 或 TXT 文件'); return; }
-    if (file.size > 10 * 1024 * 1024) { setContentError('文件不能超过 10 MB'); return; }
-    try {
-      const text = (await file.text()).replace(/^\uFEFF/, '');
-      if (!text.trim()) { setContentError('这份文件没有正文'); return; }
-      setContentDraft(text);
-      setContentError('');
-    } catch {
-      setContentError('文件读取失败，请直接粘贴正文');
-    }
   };
 
   const openLinkEditor = () => {
@@ -134,8 +102,8 @@ export default function SourceWorkspace({ navigate, selectedSourceId, openTaskMo
         </section>}
 
         {tab === 'content' && <section className="source-tab-panel">
-          <div className="source-panel-heading"><div><h2>本地原文</h2><p>这是可选项。你在其他平台阅读时，可以完全跳过。</p></div><Button size="sm" icon={Pencil} onClick={openContentEditor}>{source.content ? '编辑原文' : '添加原文'}</Button></div>
-          {source.content ? <div className="source-document"><Markdown content={source.content} /></div> : <EmptyState icon={FileText} title="这本书没有本地原文" description="不影响使用。你仍然可以记录章节、页码、摘录，并围绕这本书写作。" action={<Button icon={Upload} onClick={openContentEditor}>添加原文</Button>} />}
+          <div className="source-panel-heading"><div><h2>本地原文</h2><p>这是可选项。你在其他平台阅读时，可以完全跳过。</p></div><Button size="sm" icon={Pencil} onClick={() => openContentEditor(source.id)}>{source.content ? '编辑原文' : '添加原文'}</Button></div>
+          {source.content ? <div className="source-document"><Markdown content={source.content} /></div> : <EmptyState icon={FileText} title="这本书没有本地原文" description="不影响使用。你仍然可以记录章节、页码、摘录，并围绕这本书写作。" action={<Button icon={Upload} onClick={() => openContentEditor(source.id)}>添加原文</Button>} />}
         </section>}
 
         {tab === 'details' && <section className="source-tab-panel source-details-panel">
@@ -158,6 +126,5 @@ export default function SourceWorkspace({ navigate, selectedSourceId, openTaskMo
 
     {logOpen && <Modal title="记录本次阅读" description="实际时长会进入报告，阅读位置也会一起保存。" onClose={() => setLogOpen(false)} footer={<><Button onClick={() => setLogOpen(false)}>取消</Button><Button variant="primary" icon={Check} onClick={recordSession}>完成记录</Button></>}><div className="form-stack"><label className="field"><span>本次时长</span><DurationInput label="本次阅读时长" value={logDuration} unit={logUnit} onChange={(value, unit) => { setLogDuration(value); setLogUnit(unit); }} /></label><label className="field"><span>读到哪里</span><input value={locationDraft} onChange={(event) => setLocationDraft(event.target.value)} placeholder="例如：第 7 章，第 146 页" /></label></div></Modal>}
 
-    {contentOpen && <Modal title="编辑本地原文" description="只有需要在知屿阅读时才添加。支持 Markdown 或 TXT。" onClose={() => setContentOpen(false)} wide footer={<><Button onClick={() => setContentOpen(false)}>取消</Button><Button variant="primary" icon={Check} onClick={saveContent}>保存原文</Button></>}><div className="content-editor"><div className="editor-toolbar"><Button size="sm" icon={Upload} onClick={() => fileRef.current?.click()}>导入 Markdown / TXT</Button><span>{contentDraft.length} 字符</span></div><textarea className="editor-body content-body" aria-label="本地原文" value={contentDraft} onChange={(event) => { setContentDraft(event.target.value); setContentError(''); }} placeholder="粘贴原文，使用 ## 标题划分章节…" rows={18} autoFocus /></div><input ref={fileRef} className="sr-only" type="file" accept=".md,.markdown,.txt,text/plain,text/markdown" onChange={(event) => importContent(event.target.files?.[0])} />{contentError && <p className="form-error" role="alert">{contentError}</p>}</Modal>}
   </div>;
 }
