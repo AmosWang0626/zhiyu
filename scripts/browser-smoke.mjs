@@ -173,6 +173,12 @@ try {
   await fill('.editor-page .editor-title', '自动化烟雾测试：主动回忆');
   await fill('.editor-page .editor-body', '## 理解\n\n先合上资料复述，再回到原文检查遗漏。\n\n---\n\n- 回到原文');
   await check('note editor opens as a full page with live split preview', `document.querySelector('.markdown-workspace.mode-split') && document.querySelector('.editor-page .editor-body') && document.querySelector('.markdown-live-preview') && document.querySelector('.editor-page').getBoundingClientRect().width > 900`);
+  await check('note editor fields share one content gutter', `(() => {
+    const nodes = ['.editor-page .editor-title', '.editor-page .editor-meta', '.editor-page .editor-body', '.editor-page .markdown-preview-content'].map((selector) => document.querySelector(selector));
+    if (nodes.some((node) => !node)) return false;
+    const gutters = nodes.map((node) => parseFloat(getComputedStyle(node).paddingLeft));
+    return gutters.every((value) => Math.abs(value - gutters[0]) < 0.5) && getComputedStyle(document.querySelector('.editor-page .locator-fields')).gridTemplateColumns.split(' ').length === 3;
+  })()`);
   await check('live preview renders headings dividers and lists', `document.querySelector('.markdown-live-preview .markdown h2')?.textContent === '理解' && document.querySelector('.markdown-live-preview .markdown hr') && document.querySelector('.markdown-live-preview .markdown ul li')?.textContent === '回到原文'`);
   await evaluate(`(() => {
     const textarea = document.querySelector('.editor-page .editor-body');
@@ -282,6 +288,7 @@ try {
   await evaluate(`document.querySelector('.project-card-title').click()`);
   await waitFor(`location.hash.includes('/projects/') && document.querySelector('.project-detail-header')`);
   await check('project detail renders tasks and records', `document.querySelectorAll('.project-task-row').length > 0 && document.querySelectorAll('.project-note').length > 0`);
+  await check('project task and record actions have transparent backgrounds', `[...document.querySelectorAll('.project-task-title, .project-note-top > button, .project-note-body, .project-note footer button')].every((node) => getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)')`);
   await screenshot('project-detail-desktop.png');
 
   await clickText('阅览', '.sidebar-nav > button');
