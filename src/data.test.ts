@@ -21,7 +21,8 @@ describe('seed learning state', () => {
     expect(state.reviewCards.length).toBeGreaterThanOrEqual(8);
     expect(state.dailyPlans).toContainEqual(expect.objectContaining({ intention: expect.any(String), targetMinutes: expect.any(Number) }));
     expect(state.projects.map((project) => project.status)).toEqual(expect.arrayContaining(['active', 'planned', 'paused', 'completed', 'archived']));
-    expect(state.projects.every((project) => project.tasks.length > 0 && project.notes.length > 0)).toBe(true);
+    expect(state.projects.every((project) => project.requirements.length > 0 && project.tasks.length > 0 && project.notes.length > 0)).toBe(true);
+    expect(state.projects.every((project) => project.tasks.every((task) => project.requirements.some((requirement) => requirement.id === task.requirementId)))).toBe(true);
   });
 
   it('linksArticlesToSourcesAndNotes', () => {
@@ -39,7 +40,7 @@ describe('empty learning state', () => {
     const state = createEmptyLearningState(settings);
 
     expect(state).toEqual({
-      version: 2,
+      version: 3,
       projects: [],
       sources: [],
       notes: [],

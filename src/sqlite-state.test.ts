@@ -14,8 +14,9 @@ function createState(): LearningState {
   const state = createEmptyLearningState({ name: '测试', dailyGoal: 60, dailyGoalUnit: 'hour', focusMinutes: 25, weekStart: 1, theme: 'light', compact: false });
   state.projects.push({
     id: 'project-1', title: '独立项目', description: '与学习数据分开管理', status: 'active', priority: 'high', color: 'teal',
-    createdAt: '2026-11-28', updatedAt: '2026-11-28',
-    tasks: [{ id: 'project-task-1', title: '完成项目里程碑', due: '2026-11-30', estimate: 480, estimateUnit: 'day', priority: 'high', completed: false }],
+    startDate: '2026-11-28', dueDate: '2026-12-10', progress: 0, createdAt: '2026-11-28', updatedAt: '2026-11-28',
+    requirements: [{ id: 'requirement-1', title: '完成里程碑', description: '交付项目里程碑', status: 'active', priority: 'high', startDate: '2026-11-28', dueDate: '2026-11-30', progress: 0, createdAt: '2026-11-28', updatedAt: '2026-11-28' }],
+    tasks: [{ id: 'project-task-1', requirementId: 'requirement-1', title: '完成项目里程碑', startDate: '2026-11-28', due: '2026-11-30', estimate: 480, estimateUnit: 'day', priority: 'high', status: 'active', progress: 0, completed: false }],
     notes: [{ id: 'project-note-1', title: '项目记录', body: '当前进展', createdAt: '2026-11-28', updatedAt: '2026-11-28', pinned: false }],
   });
   state.sources.push({

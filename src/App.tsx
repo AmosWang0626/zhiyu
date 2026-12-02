@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  ArrowRight, BarChart3, BookOpen, BookOpenText, CalendarCheck2, ChevronRight, Command, FilePenLine,
+  ArrowRight, BarChart3, BookOpen, BookOpenText, CalendarCheck2, ChevronRight, Clock3, Command, FilePenLine,
   FileText, FolderKanban, Focus, GraduationCap, Home, Layers3, Menu, Moon, NotebookPen,
   Plus, Search, Settings2, Sparkles, Sun, X, type LucideIcon,
 } from 'lucide-react';
@@ -23,7 +23,7 @@ import Settings from './pages/Settings';
 import NoteEditorPage from './pages/NoteEditorPage';
 import ArticleEditorPage from './pages/ArticleEditorPage';
 import SourceContentEditorPage from './pages/SourceContentEditorPage';
-import { QuickAddModal, TaskModal } from './overlays';
+import { QuickAddModal, SessionModal, TaskModal } from './overlays';
 
 const primaryNav: { id: ViewId; label: string; icon: LucideIcon }[] = [
   { id: 'dashboard', label: '今日', icon: Home },
@@ -62,6 +62,7 @@ export default function App() {
   const [route, setRoute] = useState(parseRoute);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [taskModal, setTaskModal] = useState<{ open: boolean; sourceId?: string }>({ open: false });
+  const [sessionModal, setSessionModal] = useState<{ open: boolean; sourceId?: string; date?: string }>({ open: false });
   const [commandOpen, setCommandOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState<{ id: number; message: string; tone: 'success' | 'info' | 'error' } | null>(null);
@@ -149,6 +150,7 @@ export default function App() {
     selectedReadingId: route.view === 'reading' ? route.itemId : undefined,
     openQuickAdd: () => setQuickAddOpen(true),
     openTaskModal: (sourceId?: string) => setTaskModal({ open: true, sourceId }),
+    openSessionModal: (options) => setSessionModal({ open: true, sourceId: options?.sourceId, date: options?.date }),
     openNoteEditor,
     openArticleEditor,
     openContentEditor,
@@ -207,14 +209,15 @@ export default function App() {
 
     {quickAddOpen && <QuickAddModal onClose={() => setQuickAddOpen(false)} onCreated={(id) => { setQuickAddOpen(false); navigate('source', id); }} notify={notify} />}
     {taskModal.open && <TaskModal initialSourceId={taskModal.sourceId} onClose={() => setTaskModal({ open: false })} notify={notify} />}
-    {commandOpen && <CommandPalette onClose={() => setCommandOpen(false)} navigate={navigate} openQuickAdd={() => { setCommandOpen(false); setQuickAddOpen(true); }} openTask={() => { setCommandOpen(false); setTaskModal({ open: true }); }} openNote={() => { setCommandOpen(false); openNoteEditor(); }} openArticle={() => { setCommandOpen(false); openArticleEditor(); }} />}
+    {sessionModal.open && <SessionModal initialSourceId={sessionModal.sourceId} initialDate={sessionModal.date} onClose={() => setSessionModal({ open: false })} notify={notify} />}
+    {commandOpen && <CommandPalette onClose={() => setCommandOpen(false)} navigate={navigate} openQuickAdd={() => { setCommandOpen(false); setQuickAddOpen(true); }} openTask={() => { setCommandOpen(false); setTaskModal({ open: true }); }} openSession={() => { setCommandOpen(false); setSessionModal({ open: true }); }} openNote={() => { setCommandOpen(false); openNoteEditor(); }} openArticle={() => { setCommandOpen(false); openArticleEditor(); }} />}
     {toast && <Toast key={toast.id} message={toast.message} tone={toast.tone} onClose={() => setToast(null)} />}
   </div>;
 }
 
 interface CommandResult { id: string; label: string; meta: string; icon: LucideIcon; action: () => void }
 
-function CommandPalette({ onClose, navigate, openQuickAdd, openTask, openNote, openArticle }: { onClose: () => void; navigate: (view: ViewId, itemId?: string) => void; openQuickAdd: () => void; openTask: () => void; openNote: () => void; openArticle: () => void }) {
+function CommandPalette({ onClose, navigate, openQuickAdd, openTask, openSession, openNote, openArticle }: { onClose: () => void; navigate: (view: ViewId, itemId?: string) => void; openQuickAdd: () => void; openTask: () => void; openSession: () => void; openNote: () => void; openArticle: () => void }) {
   const { state } = useLearning();
   const [query, setQuery] = useState('');
   const results = useMemo<CommandResult[]>(() => {
@@ -223,6 +226,7 @@ function CommandPalette({ onClose, navigate, openQuickAdd, openTask, openNote, o
       ...learningNav.map((item) => ({ id: `learn-${item.id}`, label: item.label, meta: '学习', icon: item.icon, action: () => navigate(item.id) })),
       { id: 'nav-settings', label: '设置与数据', meta: '页面', icon: Settings2, action: () => navigate('settings') },
       { id: 'action-add', label: '添加书籍或资料', meta: '快捷操作', icon: Plus, action: openQuickAdd },
+      { id: 'action-session', label: '记录今天的学习', meta: '快捷操作', icon: Clock3, action: openSession },
       { id: 'action-task', label: '添加每日任务', meta: '快捷操作', icon: CalendarCheck2, action: openTask },
       { id: 'action-note', label: '写一条学习笔记', meta: '快捷操作', icon: NotebookPen, action: openNote },
       { id: 'action-article', label: '开始一篇新文章', meta: '快捷操作', icon: FilePenLine, action: openArticle },
@@ -233,7 +237,7 @@ function CommandPalette({ onClose, navigate, openQuickAdd, openTask, openNote, o
     ];
     const normalized = query.trim().toLowerCase();
     return (normalized ? actions.filter((result) => `${result.label} ${result.meta}`.toLowerCase().includes(normalized)) : actions).slice(0, 14);
-  }, [state.sources, state.notes, state.articles, state.tasks, query, navigate, openQuickAdd, openTask, openNote, openArticle]);
+  }, [state.sources, state.notes, state.articles, state.tasks, query, navigate, openQuickAdd, openTask, openSession, openNote, openArticle]);
   const [activeIndex, setActiveIndex] = useState(0);
   useEffect(() => setActiveIndex(0), [query]);
   const run = (result?: CommandResult) => { if (!result) return; result.action(); onClose(); };

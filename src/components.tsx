@@ -1,10 +1,10 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
 import {
-  BookOpen, Check, FileText, GraduationCap, Headphones, Play, Search, X,
+  BookOpen, Check, Clock3, FileText, GraduationCap, Headphones, Play, Search, Trash2, X,
   type LucideIcon,
 } from 'lucide-react';
-import type { ArticleStatus, DurationUnit, LearningSource, NoteColor, SourceType } from './types';
-import { durationUnitMeta, initials, isContentHeading, truncateText } from './utils';
+import type { Article, ArticleStatus, DurationUnit, LearningSource, NoteColor, SourceType, StudyKind, StudySession } from './types';
+import { durationUnitMeta, formatStudyDuration, initials, isContentHeading, truncateText } from './utils';
 import { isHorizontalRule } from './markdown-editor';
 
 export const contentMeta: Record<SourceType, { label: string; icon: LucideIcon }> = {
@@ -115,6 +115,45 @@ export const articleStatusMeta: Record<ArticleStatus, { label: string; tone: str
   published: { label: '已发布', tone: 'green' },
   archived: { label: '已归档', tone: 'neutral' },
 };
+
+export const studyKindColors: Record<StudyKind, string> = {
+  阅读: '#4057d6', 视频: '#b95a32', 笔记: '#16856d', 写作: '#7754b8', 复习: '#b47b24', 专注: '#a74569',
+};
+
+export function DailyLog({ sessions, sources, articles, onDelete, onOpenSource }: {
+  sessions: StudySession[];
+  sources: LearningSource[];
+  articles: Article[];
+  onDelete: (id: string) => void;
+  onOpenSource: (id: string) => void;
+}) {
+  return <div className="daily-log">{sessions.map((session) => {
+    const source = sources.find((entry) => entry.id === session.sourceId);
+    const article = articles.find((entry) => entry.id === session.articleId);
+    const title = source?.title ?? article?.title ?? `${session.kind}练习`;
+    return <article className="daily-log-item" key={session.id}>
+      <span className="daily-log-dot" style={{ background: studyKindColors[session.kind] }} aria-hidden="true" />
+      <div className="daily-log-main">
+        <div className="daily-log-title">
+          {source ? <button onClick={() => onOpenSource(source.id)}>{title}</button> : <strong>{title}</strong>}
+          <span className="daily-log-kind">{session.kind}</span>
+        </div>
+        {session.summary && <p>{session.summary}</p>}
+        <div className="daily-log-meta">
+          <span><Clock3 size={12} />{formatStudyDuration(session.minutes)}</span>
+          {session.location && <span>{session.location}</span>}
+          {session.progress !== undefined && <span>进度 {session.progress}%</span>}
+          {session.taskId && <span className="daily-log-done"><Check size={12} />已完成任务</span>}
+        </div>
+      </div>
+      <IconButton label={`删除${title}的记录`} icon={Trash2} className="daily-log-delete" onClick={() => onDelete(session.id)} />
+    </article>;
+  })}</div>;
+}
+
+export function DailyLogEmpty({ hint, action }: { hint: string; action?: ReactNode }) {
+  return <div className="daily-log-empty"><Clock3 size={20} /><span>{hint}</span>{action}</div>;
+}
 
 function InlineText({ text }: { text: string }) {
   const parts = text.split(/(\*\*.*?\*\*|`.*?`|\[[^\]]+\]\([^)]+\))/g);

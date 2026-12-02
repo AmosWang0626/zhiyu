@@ -109,7 +109,7 @@ export function readState(db: Database): LearningState | null {
   }
 
   const state: unknown = {
-    version: 2,
+    version: 3,
     projects: readCollection(db, tables.projects),
     sources: readCollection(db, tables.sources),
     notes: readCollection(db, tables.notes),

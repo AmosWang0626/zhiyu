@@ -3,61 +3,57 @@ import {
   ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, Clock3, ExternalLink, FilePenLine,
   FileText, Link2, NotebookPen, Pencil, Pin, Plus, Sparkles, Upload,
 } from 'lucide-react';
-import { articleStatusMeta, Button, ContentCover, DurationInput, EmptyState, IconButton, Markdown, Modal, NoteSwatch, ProgressBar, Tag, TypeBadge } from '../components';
+import { articleStatusMeta, Button, ContentCover, EmptyState, IconButton, Markdown, Modal, NoteSwatch, ProgressBar, Tag, TypeBadge } from '../components';
 import { useLearning } from '../store';
-import type { DurationUnit, PageProps, SourceStatus } from '../types';
-import { durationToMinutes, formatDate, formatDuration, stripMarkdown, toLocalDate } from '../utils';
+import type { PageProps, SourceStatus } from '../types';
+import { formatDate, formatStudyDuration, stripMarkdown, toLocalDate } from '../utils';
 
 type SourceTab = 'notes' | 'articles' | 'content' | 'details';
 
-export default function SourceWorkspace({ navigate, selectedSourceId, openTaskModal, openNoteEditor, openArticleEditor, openContentEditor, notify }: PageProps) {
-  const { state, updateSource, addSession } = useLearning();
+export default function SourceWorkspace({ navigate, selectedSourceId, openTaskModal, openSessionModal, openNoteEditor, openArticleEditor, openContentEditor, notify }: PageProps) {
+  const { state, updateSource } = useLearning();
   const source = state.sources.find((entry) => entry.id === selectedSourceId) ?? state.sources.find((entry) => entry.status === 'reading') ?? state.sources[0];
   const [tab, setTab] = useState<SourceTab>('notes');
-  const [locationDraft, setLocationDraft] = useState(source?.currentLocation ?? '');
-  const [progressDraft, setProgressDraft] = useState(source?.progress ?? 0);
-  const [logOpen, setLogOpen] = useState(false);
-  const [logDuration, setLogDuration] = useState(0.5);
-  const [logUnit, setLogUnit] = useState<DurationUnit>('hour');
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkDraft, setLinkDraft] = useState('');
   const [linkError, setLinkError] = useState('');
+  const [progressOpen, setProgressOpen] = useState(false);
+  const [progressDraft, setProgressDraft] = useState(source?.progress ?? 0);
+  const [locationDraft, setLocationDraft] = useState(source?.currentLocation ?? '');
 
   useEffect(() => {
-    setLocationDraft(source?.currentLocation ?? '');
-    setProgressDraft(source?.progress ?? 0);
     setTab('notes');
   }, [source?.id]);
 
   const notes = useMemo(() => state.notes.filter((note) => note.sourceId === source?.id).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt)), [state.notes, source?.id]);
   const articles = useMemo(() => state.articles.filter((article) => article.sourceIds.includes(source?.id ?? '')).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [state.articles, source?.id]);
   const reviewCards = state.reviewCards.filter((card) => card.sourceId === source?.id || card.noteId && notes.some((note) => note.id === card.noteId));
+  const sourceSessions = useMemo(() => state.sessions.filter((session) => session.sourceId === source?.id), [state.sessions, source?.id]);
+  const sourceMinutes = sourceSessions.reduce((sum, session) => sum + session.minutes, 0);
 
   if (!source) return <div className="page"><EmptyState icon={BookOpen} title="书架还是空的" description="先添加一本书或资料。没有原文也可以建立笔记和文章。" action={<Button variant="primary" icon={Plus} onClick={() => navigate('sources')}>打开书架</Button>} /></div>;
+
+  const openLinkEditor = () => {
+    setLinkDraft(source?.url ?? '');
+    setLinkError('');
+    setLinkOpen(true);
+  };
+
+  const openProgressEditor = () => {
+    setProgressDraft(source?.progress ?? 0);
+    setLocationDraft(source?.currentLocation ?? '');
+    setProgressOpen(true);
+  };
 
   const saveProgress = () => {
     const progress = Math.round(progressDraft);
     updateSource(source.id, {
       progress,
       currentLocation: locationDraft.trim() || undefined,
-      status: progress >= 100 ? 'completed' : progress > 0 ? 'reading' : source.status,
-      lastReadAt: new Date().toISOString(),
+      status: source.status === 'archived' ? source.status : progress >= 100 ? 'completed' : progress > 0 ? 'reading' : source.status,
     });
-    notify('阅读位置已更新', 'success');
-  };
-
-  const recordSession = () => {
-    if (logDuration <= 0) { notify('请填写大于 0 的时长', 'error'); return; }
-    addSession({ minutes: durationToMinutes(logDuration, logUnit), sourceId: source.id, kind: source.type === 'video' ? '视频' : '阅读' });
-    updateSource(source.id, { lastReadAt: new Date().toISOString(), currentLocation: locationDraft.trim() || source.currentLocation, status: source.status === 'inbox' ? 'reading' : source.status });
-    setLogOpen(false);
-    notify(`已记录 ${formatDuration(durationToMinutes(logDuration, logUnit))}`, 'success');
-  };
-
-  const openLinkEditor = () => {
-    setLinkDraft(source?.url ?? '');
-    setLinkError('');
-    setLinkOpen(true);
+    setProgressOpen(false);
+    notify('阅读进度已调整', 'success');
   };
 
   const saveLink = () => {
@@ -81,7 +77,7 @@ export default function SourceWorkspace({ navigate, selectedSourceId, openTaskMo
     <div className="source-hero">
       <ContentCover item={source} />
       <div className="source-hero-copy"><div className="source-kicker"><TypeBadge type={source.type} /><span>{source.source}</span></div><h1>{source.title}</h1><p className="source-author">{source.author}</p><p className="source-description">{source.description}</p><div className="source-tags">{source.tags.map((value) => <Tag key={value}>{value}</Tag>)}</div></div>
-      <div className="source-hero-actions"><Button icon={Clock3} onClick={() => setLogOpen(true)}>记录阅读</Button><Button icon={FilePenLine} onClick={() => openArticleEditor(undefined, source.id)}>写相关文章</Button><Button icon={Check} onClick={() => { updateSource(source.id, { status: source.status === 'completed' ? 'reading' : 'completed', progress: source.status === 'completed' ? source.progress : 100 }); notify(source.status === 'completed' ? '已恢复为学习中' : '已标记完成', 'success'); }}>{source.status === 'completed' ? '恢复学习' : '标记完成'}</Button></div>
+      <div className="source-hero-actions"><Button variant="primary" icon={Clock3} onClick={() => openSessionModal({ sourceId: source.id })}>记录学习</Button><Button icon={FilePenLine} onClick={() => openArticleEditor(undefined, source.id)}>写相关文章</Button><Button icon={Check} onClick={() => { updateSource(source.id, { status: source.status === 'completed' ? 'reading' : 'completed', progress: source.status === 'completed' ? source.progress : 100 }); notify(source.status === 'completed' ? '已恢复为学习中' : '已标记完成', 'success'); }}>{source.status === 'completed' ? '恢复学习' : '标记完成'}</Button></div>
     </div>
 
     <div className="source-layout">
@@ -115,7 +111,8 @@ export default function SourceWorkspace({ navigate, selectedSourceId, openTaskMo
       </main>
 
       <aside className="source-sidebar">
-        <section className="source-progress-card"><div className="side-section-heading"><h3>阅读位置</h3><strong>{source.progress}%</strong></div><ProgressBar value={source.progress} /><label className="field"><span>当前章节 / 位置</span><input value={locationDraft} onChange={(event) => setLocationDraft(event.target.value)} placeholder="例如：第 7 章" /></label><label className="field"><span>阅读进度</span><input type="range" min="0" max="100" value={progressDraft} onChange={(event) => setProgressDraft(Number(event.target.value))} /></label><Button size="sm" variant="primary" icon={Check} onClick={saveProgress}>保存位置</Button></section>
+        <section className="source-progress-card"><div className="side-section-heading"><h3>阅读进度</h3><strong>{source.progress}%</strong></div><ProgressBar value={source.progress} /><dl className="source-progress-facts"><div><dt>读到位置</dt><dd>{source.currentLocation || '尚未记录'}</dd></div><div><dt>累计投入</dt><dd>{formatStudyDuration(sourceMinutes)}</dd></div><div><dt>最近学习</dt><dd>{source.lastReadAt ? formatDate(source.lastReadAt, { month: 'numeric', day: 'numeric' }) : '尚未记录'}</dd></div></dl><Button size="sm" variant="primary" icon={Clock3} onClick={() => openSessionModal({ sourceId: source.id })}>记录学习</Button><Button size="sm" variant="ghost" icon={Pencil} onClick={openProgressEditor}>调整进度</Button><small>记录学习会同时保存时长、内容和进度；只需修正进度时用「调整进度」。</small></section>
+        {sourceSessions.length > 0 && <section className="source-side-card"><div className="side-section-heading"><h3>最近记录</h3><Clock3 size={15} /></div><div className="source-session-list">{sourceSessions.slice(0, 4).map((session) => <div key={session.id}><div><strong>{formatDate(session.date, { month: 'numeric', day: 'numeric' })} · {formatStudyDuration(session.minutes)}</strong>{session.summary && <p>{session.summary}</p>}{session.location && <span>{session.location}{session.progress !== undefined ? ` · ${session.progress}%` : ''}</span>}</div></div>)}</div></section>}
         <section className="source-side-card"><div className="side-section-heading"><h3>快速记录</h3><NotebookPen size={15} /></div><p>把章节或页码带入笔记，未来能更快回到上下文。</p><Button size="sm" icon={Plus} onClick={() => openNoteEditor(undefined, source.id, undefined, { chapter: source.currentLocation })}>新建笔记</Button><Button size="sm" icon={FilePenLine} onClick={() => openArticleEditor(undefined, source.id)}>围绕本书写作</Button></section>
         <section className="source-side-card"><div className="side-section-heading"><h3>回顾</h3><Sparkles size={15} /></div><div className="source-review-stat"><strong>{reviewCards.filter((card) => card.due <= toLocalDate()).length}</strong><span>张卡片到期</span></div><Button size="sm" onClick={() => navigate('review')}>打开回顾</Button></section>
         <section className="source-side-card source-link-card"><div className="side-section-heading"><h3>原始来源</h3><ExternalLink size={15} /></div><p>{source.source}</p>{source.url ? <a href={source.url} target="_blank" rel="noreferrer">前往阅读平台 <ArrowRight size={13} /></a> : <span>暂未添加阅读链接</span>}</section>
@@ -124,7 +121,12 @@ export default function SourceWorkspace({ navigate, selectedSourceId, openTaskMo
 
     {linkOpen && <Modal title="编辑阅读链接" description="保存你实际阅读的平台入口，知屿不会抓取或上传内容。" onClose={() => setLinkOpen(false)} footer={<><Button onClick={() => setLinkOpen(false)}>取消</Button><Button variant="primary" icon={Check} onClick={saveLink}>保存链接</Button></>}><div className="form-stack"><label className="field"><span>阅读链接</span><div className="input-with-icon"><Link2 size={16} /><input value={linkDraft} onChange={(event) => { setLinkDraft(event.target.value); setLinkError(''); }} placeholder="https://…" inputMode="url" autoFocus /></div><small>留空表示暂不添加。</small></label>{linkError && <p className="form-error" role="alert">{linkError}</p>}</div></Modal>}
 
-    {logOpen && <Modal title="记录本次阅读" description="实际时长会进入报告，阅读位置也会一起保存。" onClose={() => setLogOpen(false)} footer={<><Button onClick={() => setLogOpen(false)}>取消</Button><Button variant="primary" icon={Check} onClick={recordSession}>完成记录</Button></>}><div className="form-stack"><label className="field"><span>本次时长</span><DurationInput label="本次阅读时长" value={logDuration} unit={logUnit} onChange={(value, unit) => { setLogDuration(value); setLogUnit(unit); }} /></label><label className="field"><span>读到哪里</span><input value={locationDraft} onChange={(event) => setLocationDraft(event.target.value)} placeholder="例如：第 7 章，第 146 页" /></label></div></Modal>}
+    {progressOpen && <Modal title="调整阅读进度" description="只修正进度和位置，不会新增学习记录。" onClose={() => setProgressOpen(false)} footer={<><Button onClick={() => setProgressOpen(false)}>取消</Button><Button variant="primary" icon={Check} onClick={saveProgress}>保存进度</Button></>}>
+      <div className="form-stack">
+        <label className="field"><span>整体进度 <strong>{Math.round(progressDraft)}%</strong></span><div className="progress-field-controls"><input aria-label="整体进度滑块" type="range" min="0" max="100" value={progressDraft} onChange={(event) => setProgressDraft(Number(event.target.value))} /><input aria-label="整体进度百分比" type="number" min="0" max="100" value={Math.round(progressDraft)} onChange={(event) => setProgressDraft(Math.min(100, Math.max(0, Number(event.target.value))))} /></div></label>
+        <label className="field"><span>读到位置</span><input value={locationDraft} onChange={(event) => setLocationDraft(event.target.value)} placeholder="例如：卷一·周纪，第 12 页" autoFocus /></label>
+      </div>
+    </Modal>}
 
   </div>;
 }

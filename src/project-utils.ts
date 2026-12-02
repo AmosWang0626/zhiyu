@@ -1,10 +1,14 @@
-import type { Project, ProjectColor, ProjectPriority, ProjectStatus } from './types';
+import type { Project, ProjectColor, ProjectPriority, ProjectStatus, WorkStatus } from './types';
 
-export const projectStatusMeta: Record<ProjectStatus, { label: string; tone: string }> = {
+export const workStatusMeta: Record<WorkStatus, { label: string; tone: string }> = {
   planned: { label: '待开始', tone: 'neutral' },
   active: { label: '进行中', tone: 'active' },
   paused: { label: '已暂停', tone: 'paused' },
   completed: { label: '已完成', tone: 'completed' },
+};
+
+export const projectStatusMeta: Record<ProjectStatus, { label: string; tone: string }> = {
+  ...workStatusMeta,
   archived: { label: '已归档', tone: 'neutral' },
 };
 
@@ -23,12 +27,12 @@ export const projectColorMeta: Record<ProjectColor, { label: string; color: stri
 };
 
 export function projectProgress(project: Project): number {
-  if (!project.tasks.length) return project.status === 'completed' ? 100 : 0;
-  return Math.round(project.tasks.filter((task) => task.completed).length / project.tasks.length * 100);
+  return Math.min(100, Math.max(0, Math.round(project.progress)));
 }
 
 export function nextProjectTask(project: Project) {
+  const priorityRank = { high: 0, medium: 1, low: 2 };
   return project.tasks
     .filter((task) => !task.completed)
-    .sort((a, b) => a.due.localeCompare(b.due) || Number(b.priority === 'high') - Number(a.priority === 'high'))[0];
+    .sort((a, b) => (a.due || '9999-12-31').localeCompare(b.due || '9999-12-31') || priorityRank[a.priority] - priorityRank[b.priority])[0];
 }

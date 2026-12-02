@@ -1,8 +1,19 @@
-import type { Article, DailyPlan, LearningSource, LearningState, Project } from './types';
+import type { Article, DailyPlan, LearningSource, LearningState, Project, ProjectTask } from './types';
 import { dateOffset, toLocalDate } from './utils';
 
 const today = toLocalDate();
 const now = new Date().toISOString();
+
+type ProjectSeedTask = Omit<ProjectTask, 'requirementId' | 'startDate' | 'status' | 'progress'>;
+type ProjectSeed = Omit<Project, 'progress' | 'requirements' | 'tasks'> & { tasks: ProjectSeedTask[] };
+type RequirementSeed = {
+  id: string;
+  title: string;
+  description: string;
+  startDate?: string;
+  dueDate?: string;
+  taskIds: string[];
+};
 
 const readingGuide = `学习目标：不止记住结论，还能用自己的话解释，并找到可以实践的场景。
 
@@ -58,7 +69,7 @@ const videoTranscript = [
 
 export function createEmptyLearningState(settings: LearningState['settings']): LearningState {
   return {
-    version: 2,
+    version: 3,
     projects: [],
     sources: [],
     notes: [],
@@ -268,13 +279,32 @@ export function createSeedState(): LearningState {
       accent: '#a74569',
       transcript: videoTranscript,
     },
+    {
+      id: 'item-zizhi-tongjian',
+      type: 'book',
+      title: '资治通鉴',
+      author: '司马光',
+      description: '按卷通读，关注治乱兴衰的判断依据，而不是只记事件顺序。',
+      source: '个人书架',
+      tags: ['历史', '通鉴', '长期阅读'],
+      status: 'reading',
+      progress: 12,
+      totalMinutes: 4800,
+      durationUnit: 'day',
+      addedAt: dateOffset(-20),
+      lastReadAt: today,
+      favorite: true,
+      cover: 'book',
+      accent: '#8a5a2b',
+      currentLocation: '卷一·周纪，第 12 页',
+    },
   ];
   const sources: LearningSource[] = sourceSeeds.map((source) => ({
     ...source,
     readingMode: source.content ? 'local' : 'external',
   }));
 
-  const projects: Project[] = [
+  const projectSeeds: ProjectSeed[] = [
     {
       id: 'project-portfolio',
       title: '个人作品集 2.0',
@@ -408,6 +438,69 @@ export function createSeedState(): LearningState {
     },
   ];
 
+  const requirementSeeds: Record<string, RequirementSeed[]> = {
+    'project-portfolio': [
+      { id: 'portfolio-requirement-content', title: '内容与结构', description: '梳理代表项目，确定作品集的信息架构。', startDate: dateOffset(-12), dueDate: dateOffset(-5), taskIds: ['portfolio-task-1', 'portfolio-task-2'] },
+      { id: 'portfolio-requirement-design', title: '视觉与案例', description: '完成首页视觉，并撰写两个深度项目案例。', startDate: dateOffset(-5), dueDate: dateOffset(2), taskIds: ['portfolio-task-3', 'portfolio-task-4'] },
+      { id: 'portfolio-requirement-launch', title: '发布与检查', description: '完成移动端适配、可访问性检查和正式发布。', startDate: dateOffset(2), dueDate: dateOffset(9), taskIds: ['portfolio-task-5', 'portfolio-task-6'] },
+    ],
+    'project-workbench': [
+      { id: 'workbench-requirement-core', title: '核心能力', description: '完成页面结构、本地持久化、笔记任务和复习能力。', startDate: dateOffset(-18), dueDate: dateOffset(-2), taskIds: ['workbench-task-1', 'workbench-task-2', 'workbench-task-3', 'workbench-task-4'] },
+      { id: 'workbench-requirement-release', title: '交付准备', description: '补齐示例数据、说明文档并完成浏览器回归。', startDate: dateOffset(-2), dueDate: dateOffset(5), taskIds: ['workbench-task-5', 'workbench-task-6', 'workbench-task-7'] },
+    ],
+    'project-reading-club': [
+      { id: 'reading-requirement-prepare', title: '活动筹备', description: '收集主题并确定本期共读书目。', startDate: dateOffset(2), dueDate: dateOffset(5), taskIds: ['reading-task-1', 'reading-task-2'] },
+      { id: 'reading-requirement-flow', title: '讨论与运营', description: '设计讨论问题，建立报名与提醒流程。', startDate: dateOffset(5), dueDate: dateOffset(12), taskIds: ['reading-task-3', 'reading-task-4'] },
+    ],
+    'project-home-studio': [
+      { id: 'studio-requirement-equipment', title: '测量与采购', description: '测量空间并比较灯具、显示器支架方案。', startDate: dateOffset(-8), dueDate: dateOffset(3), taskIds: ['studio-task-1', 'studio-task-2'] },
+      { id: 'studio-requirement-organize', title: '桌面整理', description: '整理线材与桌面收纳。', startDate: dateOffset(3), dueDate: dateOffset(10), taskIds: ['studio-task-3'] },
+    ],
+    'project-weekly-review': [
+      { id: 'review-requirement-template', title: '模板设计与试用', description: '收集问题、设计模板，连续两周试用后归档。', startDate: dateOffset(-12), dueDate: dateOffset(-3), taskIds: ['review-task-1', 'review-task-2', 'review-task-3', 'review-task-4'] },
+    ],
+    'project-old-blog': [
+      { id: 'blog-requirement-archive', title: '归档备份', description: '导出文章、备份文件并关闭旧服务器。', startDate: dateOffset(-90), dueDate: dateOffset(-45), taskIds: ['blog-task-1', 'blog-task-2', 'blog-task-3'] },
+    ],
+  };
+
+  const projects: Project[] = projectSeeds.map((project) => {
+    const groups = requirementSeeds[project.id];
+    const requirements = groups.map((group) => {
+      const groupTasks = project.tasks.filter((task) => group.taskIds.includes(task.id));
+      const completed = groupTasks.filter((task) => task.completed).length;
+      return {
+        id: group.id,
+        title: group.title,
+        description: group.description,
+        status: groupTasks.every((task) => task.completed) ? 'completed' as const : project.status === 'planned' ? 'planned' as const : project.status === 'paused' ? 'paused' as const : 'active' as const,
+        priority: groupTasks.some((task) => task.priority === 'high') ? 'high' as const : groupTasks.some((task) => task.priority === 'medium') ? 'medium' as const : 'low' as const,
+        startDate: group.startDate,
+        dueDate: group.dueDate,
+        progress: groupTasks.length ? Math.round(completed / groupTasks.length * 100) : 0,
+        createdAt: project.createdAt,
+        updatedAt: project.updatedAt,
+      };
+    });
+    const tasks: ProjectTask[] = project.tasks.map((task) => {
+      const group = groups.find((entry) => entry.taskIds.includes(task.id));
+      return {
+        ...task,
+        requirementId: group?.id ?? groups[0].id,
+        startDate: task.completed ? task.due : undefined,
+        status: task.completed ? 'completed' : project.status === 'planned' ? 'planned' : project.status === 'paused' ? 'paused' : 'active',
+        progress: task.completed ? 100 : 0,
+      };
+    });
+    const completed = tasks.filter((task) => task.completed).length;
+    return {
+      ...project,
+      requirements,
+      tasks,
+      progress: project.status === 'completed' ? 100 : tasks.length ? Math.round(completed / tasks.length * 100) : 0,
+    };
+  });
+
   const articles: Article[] = [
     {
       id: 'article-reading-output',
@@ -495,7 +588,7 @@ export function createSeedState(): LearningState {
   ];
 
   return {
-    version: 2,
+    version: 3,
     projects,
     sources,
     notes: [
@@ -577,6 +670,8 @@ export function createSeedState(): LearningState {
     articles,
     dailyPlans,
     tasks: [
+      { id: 'task-zizhi', title: '读《资治通鉴》卷一·周纪 1 小时', sourceId: 'item-zizhi-tongjian', due: today, estimate: 60, priority: 'high', category: '阅读', completed: true, completedAt: today },
+      { id: 'task-zizhi-next', title: '继续阅读：资治通鉴卷一·周纪后半', sourceId: 'item-zizhi-tongjian', due: dateOffset(1), estimate: 60, priority: 'medium', category: '阅读', completed: false },
       { id: 'task-read', title: '阅读《如何阅读一本书》第 4 章', sourceId: 'item-how-to-read', due: today, estimate: 35, priority: 'high', category: '阅读', completed: false },
       { id: 'task-video', title: '完成费曼学习法视频并记三条笔记', sourceId: 'item-feynman', due: today, estimate: 24, priority: 'medium', category: '练习', completed: false },
       { id: 'task-review', title: '完成今日间隔复习', due: today, estimate: 10, priority: 'high', category: '复习', completed: false },
@@ -598,16 +693,17 @@ export function createSeedState(): LearningState {
       { id: 'card-8', question: '每周复盘最值得保留的三个问题是什么？', answer: '本周完成了什么；哪些事情没有按计划推进及原因；下周最重要的三个行动。', due: dateOffset(6), interval: 7, ease: 2.6, repetitions: 5, lapses: 0 },
     ],
     sessions: [
-      { id: 'session-0', date: today, minutes: 38, sourceId: 'item-how-to-read', kind: '阅读' },
-      { id: 'session-writing', date: today, minutes: 22, articleId: 'article-reading-output', kind: '写作' },
-      { id: 'session-1', date: dateOffset(-1), minutes: 52, sourceId: 'item-learning-systems', kind: '阅读' },
-      { id: 'session-2', date: dateOffset(-1), minutes: 12, kind: '复习' },
-      { id: 'session-3', date: dateOffset(-2), minutes: 24, sourceId: 'item-feynman', kind: '视频' },
-      { id: 'session-4', date: dateOffset(-3), minutes: 45, sourceId: 'item-how-to-read', kind: '阅读' },
-      { id: 'session-5', date: dateOffset(-4), minutes: 30, sourceId: 'item-atomic-habits', kind: '阅读' },
-      { id: 'session-6', date: dateOffset(-5), minutes: 18, kind: '复习' },
-      { id: 'session-7', date: dateOffset(-6), minutes: 56, sourceId: 'item-deep-work', kind: '阅读' },
-      { id: 'session-8', date: dateOffset(-8), minutes: 42, sourceId: 'item-note-writing', kind: '阅读' },
+      { id: 'session-zizhi', date: today, minutes: 60, sourceId: 'item-zizhi-tongjian', kind: '阅读', summary: '读完卷一·周纪前半，三家分晋到商鞅变法，重点看司马光对"礼崩乐坏"的评判。', location: '卷一·周纪，第 12 页', progress: 12, taskId: 'task-zizhi' },
+      { id: 'session-0', date: today, minutes: 38, sourceId: 'item-how-to-read', kind: '阅读', summary: '读完第 4 章，区分检视阅读与分析阅读的适用场景。', location: '第 4 章，第 126-131 页', progress: 42 },
+      { id: 'session-writing', date: today, minutes: 22, articleId: 'article-reading-output', kind: '写作', summary: '把三条阅读笔记串成文章初稿的第二、三节。' },
+      { id: 'session-1', date: dateOffset(-1), minutes: 52, sourceId: 'item-learning-systems', kind: '阅读', summary: '读完整篇，重点记下"收藏原因比标签更有价值"。', location: '全文', progress: 68 },
+      { id: 'session-2', date: dateOffset(-1), minutes: 12, kind: '复习', summary: '完成 8 张到期卡片，其中 2 张记忆模糊需要重看原文。' },
+      { id: 'session-3', date: dateOffset(-2), minutes: 24, sourceId: 'item-feynman', kind: '视频', summary: '看完费曼技巧四步，用自己的话复述了一遍。', location: '00:00 - 24:00', progress: 35 },
+      { id: 'session-4', date: dateOffset(-3), minutes: 45, sourceId: 'item-how-to-read', kind: '阅读', summary: '读第 3 章，练习按内容类型调节阅读速度。', location: '第 3 章', progress: 31 },
+      { id: 'session-5', date: dateOffset(-4), minutes: 30, sourceId: 'item-atomic-habits', kind: '阅读', summary: '读习惯触发点一节，记录了自己的两个触发场景。', location: '第 5 章', progress: 16 },
+      { id: 'session-6', date: dateOffset(-5), minutes: 18, kind: '复习', summary: '完成当日间隔复习。' },
+      { id: 'session-7', date: dateOffset(-6), minutes: 56, sourceId: 'item-deep-work', kind: '阅读', summary: '读完全书最后一部分，整理出三条可执行的专注规则。', location: '全书读完', progress: 100 },
+      { id: 'session-8', date: dateOffset(-8), minutes: 42, sourceId: 'item-note-writing', kind: '阅读', summary: '读永久笔记一章，尝试把两条旧笔记连接成一个观点。', location: '永久笔记', progress: 21 },
       { id: 'session-9', date: dateOffset(-9), minutes: 25, sourceId: 'item-feynman', kind: '视频' },
       { id: 'session-10', date: dateOffset(-10), minutes: 32, sourceId: 'item-storytelling', kind: '视频' },
       { id: 'session-11', date: dateOffset(-11), minutes: 65, sourceId: 'item-deep-work', kind: '阅读' },

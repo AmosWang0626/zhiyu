@@ -3,17 +3,19 @@ import {
   ArrowRight, BookOpen, CalendarDays, Check, CheckCircle2, ChevronRight, CirclePlay, Clock3,
   FilePenLine, Focus, Layers3, NotebookPen, Pause, Play, Plus, RotateCcw, Sparkles, Target,
 } from 'lucide-react';
-import { Avatar, Button, ContentCover, IconButton, PageHeader, ProgressBar, Tag } from '../components';
+import { Avatar, Button, ContentCover, DailyLog, DailyLogEmpty, IconButton, PageHeader, ProgressBar, Tag } from '../components';
 import { dueCards } from '../scheduler';
 import { useLearning } from '../store';
 import type { PageProps } from '../types';
 import { formatDate, formatDuration, greeting, stripMarkdown, toLocalDate } from '../utils';
 
-export default function Dashboard({ navigate, openTaskModal, openNoteEditor, openArticleEditor, notify }: PageProps) {
-  const { state, toggleTask, addSession } = useLearning();
+export default function Dashboard({ navigate, openTaskModal, openSessionModal, openNoteEditor, openArticleEditor, notify }: PageProps) {
+  const { state, toggleTask, addSession, deleteSession } = useLearning();
   const today = toLocalDate();
-  const todayMinutes = state.sessions.filter((session) => session.date === today).reduce((sum, session) => sum + session.minutes, 0);
+  const todaySessions = state.sessions.filter((session) => session.date === today);
+  const todayMinutes = todaySessions.reduce((sum, session) => sum + session.minutes, 0);
   const goalPercent = Math.min(100, Math.round(todayMinutes / state.settings.dailyGoal * 100));
+  const goalReached = todayMinutes >= state.settings.dailyGoal;
   const due = dueCards(state.reviewCards);
   const todayTasks = state.tasks.filter((task) => task.due <= today && !task.completed).slice(0, 5);
   const completedTasks = state.tasks.filter((task) => task.due === today && task.completed).length;
@@ -46,7 +48,7 @@ export default function Dashboard({ navigate, openTaskModal, openNoteEditor, ope
   const circumference = 2 * Math.PI * radius;
 
   return <div className="page dashboard-page">
-    <PageHeader title={`${greeting()}，${state.settings.name}`} description="今天只抓住几件重要的事：读一点，记下来，写出来，再回顾。" actions={<><Button icon={CalendarDays} onClick={() => navigate('schedule')}>安排今天</Button><Button variant="primary" icon={NotebookPen} onClick={() => openNoteEditor()}>记笔记</Button></>} />
+    <PageHeader title={`${greeting()}，${state.settings.name}`} description="读一点，记下来，写出来，再回顾。每次记录都会推进今天的进度和目标。" actions={<><Button icon={CalendarDays} onClick={() => navigate('schedule')}>安排今天</Button><Button icon={NotebookPen} onClick={() => openNoteEditor()}>记笔记</Button><Button variant="primary" icon={Clock3} onClick={() => openSessionModal()}>记录学习</Button></>} />
 
     <section className="today-hero">
       <div className="today-intention"><div className="panel-heading"><span><Target size={17} />今日重点</span><button onClick={() => navigate('schedule')}>编辑 <ArrowRight size={13} /></button></div><h2>{plan?.intention || '给今天设一个清楚的小目标'}</h2><p>{plan?.intention ? '完成这一件事，就已经让今天向前推进。' : '在每日安排中写下今天最重要的一件事。'}</p><div className="intention-progress"><ProgressBar value={goalPercent} /><span>{formatDuration(todayMinutes)} / {formatDuration(plan?.targetMinutes ?? state.settings.dailyGoal)}</span></div></div>
@@ -58,6 +60,16 @@ export default function Dashboard({ navigate, openTaskModal, openNoteEditor, ope
       <button className="metric-item metric-clickable" onClick={() => navigate('schedule')}><div className="metric-icon metric-green"><CheckCircle2 size={19} /></div><div><strong>{completedTasks}<small> 项</small></strong><span>今天已经完成</span></div><ChevronRight size={18} /></button>
       <button className="metric-item metric-clickable" onClick={() => navigate('notes')}><div className="metric-icon metric-violet"><NotebookPen size={19} /></div><div><strong>{state.notes.filter((note) => note.updatedAt.slice(0, 10) === today).length}<small> 篇</small></strong><span>今天更新的笔记</span></div><ChevronRight size={18} /></button>
       <button className="metric-item metric-clickable" onClick={() => navigate('review')}><div className="metric-icon metric-amber"><Layers3 size={19} /></div><div><strong>{due.length}<small> 张</small></strong><span>今天待回顾</span></div><ChevronRight size={18} /></button>
+    </section>
+
+    <section className="daily-log-panel">
+      <div className="section-heading">
+        <div><h2>今日记录</h2><span>{todaySessions.length ? `${todaySessions.length} 条记录，来源进度与任务已同步更新` : '读完或做完一件事，花 30 秒记下来'}</span></div>
+        <div className="daily-log-total">{goalReached && <span className="goal-reached"><Check size={12} />今日目标已达成</span>}<strong>{formatDuration(todayMinutes)}</strong><span>/ {formatDuration(plan?.targetMinutes ?? state.settings.dailyGoal)}</span></div>
+      </div>
+      {todaySessions.length
+        ? <DailyLog sessions={todaySessions} sources={state.sources} articles={state.articles} onDelete={(id) => { deleteSession(id); notify('记录已删除', 'success'); }} onOpenSource={(id) => navigate('source', id)} />
+        : <DailyLogEmpty hint="还没有今天的记录。记下读了哪些内容、花了多久，整体进度和今日目标会自动推进。" action={<Button size="sm" variant="primary" icon={Plus} onClick={() => openSessionModal()}>记录第一条</Button>} />}
     </section>
 
     <section className="dashboard-grid">

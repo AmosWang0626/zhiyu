@@ -22,6 +22,11 @@ export function formatDuration(minutes: number, unit: DurationUnit = durationUni
   return `${durationValue(Math.max(0, minutes), unit)} ${durationUnitMeta[unit].label}`;
 }
 
+export function formatStudyDuration(minutes: number) {
+  const value = Math.max(0, Math.round(minutes));
+  return value < 60 ? `${value} 分钟` : formatDuration(value);
+}
+
 export function uid(prefix = 'id') {
   const value = typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()

@@ -3,15 +3,15 @@ import {
   ArrowRight, CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, Circle,
   Clock3, FilePenLine, ListChecks, NotebookPen, Plus, Trash2,
 } from 'lucide-react';
-import { Button, DurationInput, EmptyState, IconButton, PageHeader, SearchInput, Segmented } from '../components';
+import { Button, DailyLog, DailyLogEmpty, DurationInput, EmptyState, IconButton, PageHeader, SearchInput, Segmented } from '../components';
 import { useLearning } from '../store';
 import type { PageProps, TaskCategory } from '../types';
 import { dateOffset, durationToMinutes, formatDate, formatDuration, toLocalDate } from '../utils';
 
 type TaskView = 'day' | 'week' | 'all';
 
-export default function Schedule({ navigate, openTaskModal, notify }: PageProps) {
-  const { state, toggleTask, deleteTask, updateDailyPlan } = useLearning();
+export default function Schedule({ navigate, openTaskModal, openSessionModal, notify }: PageProps) {
+  const { state, toggleTask, deleteTask, deleteSession, updateDailyPlan } = useLearning();
   const [view, setView] = useState<TaskView>('day');
   const [selectedDate, setSelectedDate] = useState(toLocalDate());
   const [query, setQuery] = useState('');
@@ -48,6 +48,8 @@ export default function Schedule({ navigate, openTaskModal, notify }: PageProps)
   const done = scope.filter((task) => task.completed).length;
   const totalMinutes = filtered.filter((task) => !task.completed).reduce((sum, task) => sum + task.estimate, 0);
   const days = Array.from({ length: 7 }, (_, index) => dateOffset(index - 3, new Date(`${selectedDate}T12:00:00`)));
+  const daySessions = state.sessions.filter((session) => session.date === selectedDate);
+  const dayMinutes = daySessions.reduce((sum, session) => sum + session.minutes, 0);
 
   const savePlan = () => {
     updateDailyPlan({ date: selectedDate, intention: intention.trim(), targetMinutes: Math.max(15, targetMinutes), reflection: reflection.trim() || undefined });
@@ -64,6 +66,16 @@ export default function Schedule({ navigate, openTaskModal, notify }: PageProps)
     </section>
 
     <div className="date-strip" aria-label="选择日期">{days.map((date) => <button key={date} className={date === selectedDate ? 'active' : ''} onClick={() => setSelectedDate(date)}><span>{formatDate(date, { weekday: 'short' }).replace('周', '')}</span><strong>{formatDate(date, { day: 'numeric' })}</strong><i className={date === today ? 'today' : ''} /></button>)}</div>
+
+    <section className="daily-log-panel">
+      <div className="section-heading">
+        <div><h2>{selectedDate === today ? '今日记录' : `${formatDate(selectedDate, { month: 'long', day: 'numeric' })}记录`}</h2><span>{daySessions.length ? `${daySessions.length} 条记录，共 ${formatDuration(dayMinutes)}` : '这一天还没有学习记录'}</span></div>
+        <Button size="sm" variant="primary" icon={Plus} onClick={() => openSessionModal({ date: selectedDate })}>记录学习</Button>
+      </div>
+      {daySessions.length
+        ? <DailyLog sessions={daySessions} sources={state.sources} articles={state.articles} onDelete={(id) => { deleteSession(id); notify('记录已删除', 'success'); }} onOpenSource={(id) => navigate('source', id)} />
+        : <DailyLogEmpty hint="记录读了哪些内容、花了多久，来源进度和当天任务会一起更新。" action={<Button size="sm" onClick={() => openSessionModal({ date: selectedDate })}>补记这一天</Button>} />}
+    </section>
 
     <section className="task-summary">
       <div className="task-summary-copy"><span><CalendarDays size={15} />{view === 'week' ? '未来 7 天' : formatDate(selectedDate, { month: 'long', day: 'numeric' })}</span><h2>{done} / {scope.length} 项已完成</h2><div className="task-summary-progress"><span style={{ width: `${scope.length ? done / scope.length * 100 : 0}%` }} /></div></div>

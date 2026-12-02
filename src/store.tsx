@@ -3,10 +3,11 @@ import type { Database } from 'sql.js';
 import { exportDatabaseBytes, getLearningDatabase, persistDatabase } from './database';
 import { createEmptyLearningState, createSeedState } from './data';
 import { scheduleCard, type ReviewRating } from './scheduler';
+import { applyStudyLog, type StudyLogInput } from './study-log';
 import { writeState } from './sqlite-state';
 import type {
   Article, DailyPlan, LearningSource, LearningState, Note, Project, ProjectNote,
-  ProjectTask, ReviewCard, Settings, StudySession, Task,
+  ProjectRequirement, ProjectTask, ReviewCard, Settings, StudySession, Task,
 } from './types';
 import { stripMarkdown, toLocalDate, uid } from './utils';
 
@@ -19,7 +20,8 @@ type NewTask = Omit<Task, 'id' | 'completed'>;
 type NewCard = Omit<ReviewCard, 'id' | 'due' | 'interval' | 'ease' | 'repetitions' | 'lapses' | 'lastReviewed'>;
 type NewSession = Omit<StudySession, 'id' | 'date'> & Partial<Pick<StudySession, 'id' | 'date'>>;
 type NewDailyPlan = Omit<DailyPlan, 'createdAt' | 'updatedAt'>;
-type NewProject = Omit<Project, 'id' | 'createdAt' | 'updatedAt' | 'tasks' | 'notes'>;
+type NewProject = Omit<Project, 'id' | 'createdAt' | 'updatedAt' | 'progress' | 'requirements' | 'tasks' | 'notes'>;
+type NewProjectRequirement = Omit<ProjectRequirement, 'id' | 'createdAt' | 'updatedAt'>;
 type NewProjectTask = Omit<ProjectTask, 'id' | 'completed' | 'completedAt'>;
 type NewProjectNote = Omit<ProjectNote, 'id' | 'createdAt' | 'updatedAt'>;
 export type StorageStatus = 'loading' | 'saving' | 'saved' | 'error';
@@ -30,8 +32,11 @@ interface LearningContextValue {
   storageError: string | null;
   lastSavedAt: string | null;
   addProject: (project: NewProject) => string;
-  updateProject: (id: string, patch: Partial<Omit<Project, 'id' | 'tasks' | 'notes'>>) => void;
+  updateProject: (id: string, patch: Partial<Omit<Project, 'id' | 'requirements' | 'tasks' | 'notes'>>) => void;
   deleteProject: (id: string) => void;
+  addProjectRequirement: (projectId: string, requirement: NewProjectRequirement) => void;
+  updateProjectRequirement: (projectId: string, requirementId: string, patch: Partial<Omit<ProjectRequirement, 'id'>>) => void;
+  deleteProjectRequirement: (projectId: string, requirementId: string) => void;
   addProjectTask: (projectId: string, task: NewProjectTask) => void;
   updateProjectTask: (projectId: string, taskId: string, patch: Partial<Omit<ProjectTask, 'id'>>) => void;
   toggleProjectTask: (projectId: string, taskId: string) => void;
@@ -56,6 +61,8 @@ interface LearningContextValue {
   addReviewCard: (card: NewCard) => void;
   reviewCard: (id: string, rating: ReviewRating) => void;
   addSession: (session: NewSession) => void;
+  logStudySession: (log: StudyLogInput) => void;
+  deleteSession: (id: string) => void;
   updateDailyPlan: (plan: NewDailyPlan) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   replaceState: (next: LearningState) => void;
@@ -72,6 +79,20 @@ function changeProject(state: LearningState, projectId: string, change: (project
     projects: state.projects.map((project) => project.id === projectId
       ? { ...change(project), updatedAt: new Date().toISOString() }
       : project),
+  };
+}
+
+function syncProjectTaskProgress(project: Project): Project {
+  const average = (tasks: ProjectTask[]) => tasks.length
+    ? Math.round(tasks.reduce((sum, task) => sum + task.progress, 0) / tasks.length)
+    : 0;
+  return {
+    ...project,
+    requirements: project.requirements.map((requirement) => {
+      const tasks = project.tasks.filter((task) => task.requirementId === requirement.id);
+      return { ...requirement, progress: requirement.status === 'completed' ? 100 : tasks.length ? average(tasks) : requirement.progress };
+    }),
+    progress: project.status === 'completed' ? 100 : project.tasks.length ? average(project.tasks) : project.progress,
   };
 }
 
@@ -180,25 +201,66 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         const now = new Date().toISOString();
         setState((current) => current ? {
           ...current,
-          projects: [{ ...project, id, tasks: [], notes: [], createdAt: now, updatedAt: now }, ...current.projects],
+          projects: [{ ...project, id, progress: project.status === 'completed' ? 100 : 0, requirements: [], tasks: [], notes: [], createdAt: now, updatedAt: now }, ...current.projects],
         } : current);
         return id;
       },
-      updateProject: (id, patch) => setState((current) => current ? changeProject(current, id, (project) => ({ ...project, ...patch })) : current),
+      updateProject: (id, patch) => setState((current) => current ? changeProject(current, id, (project) => ({
+        ...project,
+        ...patch,
+        progress: patch.status === 'completed' ? 100 : patch.progress ?? project.progress,
+      })) : current),
       deleteProject: (id) => setState((current) => current ? { ...current, projects: current.projects.filter((project) => project.id !== id) } : current),
-      addProjectTask: (projectId, task) => setState((current) => current ? changeProject(current, projectId, (project) => ({
+      addProjectRequirement: (projectId, requirement) => setState((current) => current ? changeProject(current, projectId, (project) => ({
         ...project,
-        tasks: [{ ...task, id: uid('project-task'), completed: false }, ...project.tasks],
+        requirements: [{ ...requirement, id: uid('project-requirement'), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, ...project.requirements],
       })) : current),
-      updateProjectTask: (projectId, taskId, patch) => setState((current) => current ? changeProject(current, projectId, (project) => ({
+      updateProjectRequirement: (projectId, requirementId, patch) => setState((current) => current ? changeProject(current, projectId, (project) => ({
         ...project,
-        tasks: project.tasks.map((task) => task.id === taskId ? { ...task, ...patch } : task),
+        requirements: project.requirements.map((requirement) => requirement.id === requirementId ? {
+          ...requirement,
+          ...patch,
+          progress: patch.status === 'completed' ? 100 : patch.progress ?? requirement.progress,
+          updatedAt: new Date().toISOString(),
+        } : requirement),
       })) : current),
-      toggleProjectTask: (projectId, taskId) => setState((current) => current ? changeProject(current, projectId, (project) => ({
+      deleteProjectRequirement: (projectId, requirementId) => setState((current) => current ? changeProject(current, projectId, (project) => syncProjectTaskProgress({
         ...project,
-        tasks: project.tasks.map((task) => task.id === taskId ? { ...task, completed: !task.completed, completedAt: !task.completed ? new Date().toISOString() : undefined } : task),
+        requirements: project.requirements.filter((requirement) => requirement.id !== requirementId),
+        tasks: project.tasks.filter((task) => task.requirementId !== requirementId),
       })) : current),
-      deleteProjectTask: (projectId, taskId) => setState((current) => current ? changeProject(current, projectId, (project) => ({
+      addProjectTask: (projectId, task) => setState((current) => current ? changeProject(current, projectId, (project) => syncProjectTaskProgress({
+        ...project,
+        tasks: [{
+          ...task,
+          id: uid('project-task'),
+          progress: task.status === 'completed' ? 100 : task.progress,
+          completed: task.status === 'completed',
+          completedAt: task.status === 'completed' ? new Date().toISOString() : undefined,
+        }, ...project.tasks],
+      })) : current),
+      updateProjectTask: (projectId, taskId, patch) => setState((current) => current ? changeProject(current, projectId, (project) => syncProjectTaskProgress({
+        ...project,
+        tasks: project.tasks.map((task) => task.id === taskId ? {
+          ...task,
+          ...patch,
+          status: patch.status ?? task.status,
+          progress: patch.status === 'completed' ? 100 : patch.progress ?? (patch.status && task.completed ? 0 : task.progress),
+          completed: patch.status === 'completed' || (!patch.status && task.completed),
+          completedAt: patch.status === 'completed' ? task.completedAt ?? new Date().toISOString() : patch.status ? undefined : task.completedAt,
+        } : task),
+      })) : current),
+      toggleProjectTask: (projectId, taskId) => setState((current) => current ? changeProject(current, projectId, (project) => syncProjectTaskProgress({
+        ...project,
+        tasks: project.tasks.map((task) => task.id === taskId ? {
+          ...task,
+          status: task.completed ? 'active' : 'completed',
+          progress: task.completed ? 0 : 100,
+          completed: !task.completed,
+          completedAt: task.completed ? undefined : new Date().toISOString(),
+        } : task),
+      })) : current),
+      deleteProjectTask: (projectId, taskId) => setState((current) => current ? changeProject(current, projectId, (project) => syncProjectTaskProgress({
         ...project,
         tasks: project.tasks.filter((task) => task.id !== taskId),
       })) : current),
@@ -337,6 +399,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
         ...current,
         sessions: [{ date: toLocalDate(), ...session, id: session.id ?? uid('session') }, ...current.sessions],
       } : current),
+      logStudySession: (log) => setState((current) => current ? applyStudyLog(current, log) : current),
+      deleteSession: (id) => setState((current) => current ? { ...current, sessions: current.sessions.filter((session) => session.id !== id) } : current),
       updateDailyPlan: (plan) => setState((current) => {
         if (!current) return current;
         const now = new Date().toISOString();

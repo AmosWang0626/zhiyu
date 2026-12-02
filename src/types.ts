@@ -101,6 +101,10 @@ export interface StudySession {
   sourceId?: string;
   articleId?: string;
   kind: StudyKind;
+  summary?: string;
+  location?: string;
+  progress?: number;
+  taskId?: string;
 }
 
 export interface DailyPlan {
@@ -122,17 +126,36 @@ export interface Settings {
   compact: boolean;
 }
 
-export type ProjectStatus = 'planned' | 'active' | 'paused' | 'completed' | 'archived';
-export type ProjectPriority = 'high' | 'medium' | 'low';
+export type WorkStatus = 'planned' | 'active' | 'paused' | 'completed';
+export type WorkPriority = 'high' | 'medium' | 'low';
+export type ProjectStatus = WorkStatus | 'archived';
+export type ProjectPriority = WorkPriority;
 export type ProjectColor = 'indigo' | 'teal' | 'amber' | 'violet' | 'rose';
+
+export interface ProjectRequirement {
+  id: string;
+  title: string;
+  description: string;
+  status: WorkStatus;
+  priority: ProjectPriority;
+  startDate?: string;
+  dueDate?: string;
+  progress: number;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface ProjectTask {
   id: string;
+  requirementId: string;
   title: string;
+  startDate?: string;
   due: string;
   estimate: number;
   estimateUnit?: DurationUnit;
   priority: ProjectPriority;
+  status: WorkStatus;
+  progress: number;
   completed: boolean;
   completedAt?: string;
 }
@@ -155,8 +178,10 @@ export interface Project {
   color: ProjectColor;
   startDate?: string;
   dueDate?: string;
+  progress: number;
   createdAt: string;
   updatedAt: string;
+  requirements: ProjectRequirement[];
   tasks: ProjectTask[];
   notes: ProjectNote[];
 }
@@ -171,7 +196,7 @@ export interface LearningState {
   sessions: StudySession[];
   dailyPlans: DailyPlan[];
   settings: Settings;
-  version: 2;
+  version: 3;
 }
 
 export type ViewId =
@@ -197,6 +222,7 @@ export interface PageProps {
   selectedReadingId?: string;
   openQuickAdd: () => void;
   openTaskModal: (sourceId?: string) => void;
+  openSessionModal: (options?: { sourceId?: string; date?: string }) => void;
   openNoteEditor: (note?: Note, sourceId?: string, quote?: string, locator?: NoteLocator) => void;
   openArticleEditor: (article?: Article, sourceId?: string, noteId?: string) => void;
   openContentEditor: (sourceId: string) => void;

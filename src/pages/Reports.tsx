@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, BookCheck, Clock3, FilePenLine, Flame, Layers3, Lightbulb, NotebookPen, Target, TrendingUp } from 'lucide-react';
-import { Button, PageHeader, ProgressBar, Segmented } from '../components';
+import { Button, PageHeader, ProgressBar, Segmented, studyKindColors } from '../components';
 import { dueCards } from '../scheduler';
 import { useLearning } from '../store';
 import type { PageProps, StudyKind } from '../types';
-import { dateOffset, durationValue, formatDate, formatDuration, stripMarkdown, toLocalDate } from '../utils';
+import { dateOffset, durationValue, formatDate, formatDuration, formatStudyDuration, stripMarkdown, toLocalDate } from '../utils';
 
-const kindColors: Record<StudyKind, string> = { 阅读: '#4057d6', 视频: '#b95a32', 笔记: '#16856d', 写作: '#7754b8', 复习: '#b47b24', 专注: '#a74569' };
+const kindColors = studyKindColors;
 
 export default function Reports({ navigate }: PageProps) {
   const { state } = useLearning();
@@ -69,6 +69,6 @@ export default function Reports({ navigate }: PageProps) {
 
     <section className="next-step-panel"><div className="next-step-icon"><Lightbulb size={22} /></div><div><span>根据当前数据</span><h2>{overdue ? `有 ${overdue} 项任务已经逾期，先重新安排一个小步骤。` : inbox > 3 ? `书架上有 ${inbox} 条待开始来源，挑最相关的一条开始。` : due ? `今天还有 ${due} 张回顾卡，给记忆一次被重新提取的机会。` : '当前节奏比较平稳，可以挑一个正在学习的主题继续深入。'}</h2><p>建议只选择一个下一步，完成后再回来看数据。</p></div><Button variant="primary" onClick={() => navigate(overdue ? 'schedule' : inbox > 3 ? 'sources' : due ? 'review' : 'dashboard')}>{overdue ? '调整安排' : inbox > 3 ? '整理书架' : due ? '开始回顾' : '继续学习'}<ArrowRight size={15} /></Button></section>
 
-    <section className="recent-sessions"><div className="section-heading"><div><h2>最近学习记录</h2><span>记录来自书籍主页、写作与专注计时</span></div><TrendingUp size={17} /></div>{sessions.slice(0, 6).map((session) => <div key={session.id}><span className="session-dot" style={{ background: kindColors[session.kind] }} /><div><strong>{state.sources.find((source) => source.id === session.sourceId)?.title ?? state.articles.find((article) => article.id === session.articleId)?.title ?? `${session.kind}练习`}</strong><span>{formatDate(session.date, { month: 'long', day: 'numeric' })} · {session.kind}</span></div><span>{formatDuration(session.minutes)}</span></div>)}{!sessions.length && <p className="chart-empty">完成一次阅读或专注后，这里会出现学习记录。</p>}</section>
+    <section className="recent-sessions"><div className="section-heading"><div><h2>最近学习记录</h2><span>每条记录包含时长、内容与当时的进度</span></div><TrendingUp size={17} /></div>{sessions.slice(0, 6).map((session) => <div key={session.id}><span className="session-dot" style={{ background: kindColors[session.kind] }} /><div><strong>{state.sources.find((source) => source.id === session.sourceId)?.title ?? state.articles.find((article) => article.id === session.articleId)?.title ?? `${session.kind}练习`}</strong>{session.summary && <p className="session-summary">{session.summary}</p>}<span>{formatDate(session.date, { month: 'long', day: 'numeric' })} · {session.kind}{session.location ? ` · ${session.location}` : ''}{session.progress !== undefined ? ` · 进度 ${session.progress}%` : ''}</span></div><span>{formatStudyDuration(session.minutes)}</span></div>)}{!sessions.length && <p className="chart-empty">完成一次阅读或专注后，这里会出现学习记录。</p>}</section>
   </div>;
 }

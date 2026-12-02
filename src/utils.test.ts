@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addContentHeading, durationToMinutes, durationUnitFor, durationValue, formatDuration, getContentHeadings, hasContent, removeContentHeading, renameContentHeading, truncateText } from './utils';
+import { addContentHeading, durationToMinutes, durationUnitFor, durationValue, formatDuration, formatStudyDuration, getContentHeadings, hasContent, removeContentHeading, renameContentHeading, truncateText } from './utils';
 
 describe('duration units', () => {
   it('converts hours and days to canonical minutes', () => {
@@ -17,6 +17,14 @@ describe('duration units', () => {
     const minutes = durationToMinutes(1.5, 'day');
     expect(durationValue(minutes, 'hour')).toBe(12);
     expect(durationUnitFor(minutes)).toBe('day');
+  });
+
+  // @DisplayName 学习记录不足一小时按分钟显示
+  it('showsMinutesForShortStudySessions', () => {
+    expect(formatStudyDuration(38)).toBe('38 分钟');
+    expect(formatStudyDuration(60)).toBe('1 小时');
+    expect(formatStudyDuration(90)).toBe('1.5 小时');
+    expect(formatStudyDuration(480)).toBe('1 天');
   });
 });
 
